@@ -51,6 +51,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   @override
   void initState() {
     super.initState();
+    profileTick.addListener(_onProfileChanged);
     _loadCategories();
     _title.addListener(_invalidateSuggestion);
     _description.addListener(_invalidateSuggestion);
@@ -61,6 +62,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
 
   @override
   void dispose() {
+    profileTick.removeListener(_onProfileChanged);
     _title.removeListener(_invalidateSuggestion);
     _description.removeListener(_invalidateSuggestion);
     _title.dispose();
@@ -70,6 +72,20 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _descriptionFocus.dispose();
     _addressFocus.dispose();
     super.dispose();
+  }
+
+  void _onProfileChanged() {
+    if (mounted) _refreshProfile();
+  }
+
+  Future<void> _refreshProfile() async {
+    try {
+      final profile = await api.myProfile();
+      if (!mounted) return;
+      setState(() => _profile = profile);
+    } catch (_) {
+      // Se conserva la información actual y se permite reintentar después.
+    }
   }
 
   Future<void> _loadCategories() async {
@@ -105,13 +121,22 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   static bool _notBlank(String? v) => v != null && v.trim().isNotEmpty;
 
   Future<void> _editProfile() async {
-    final p = _profile;
-    if (p == null) return;
+    // Obtener la versión más reciente evita abrir un formulario con DNI o
+    // teléfono vacíos si estos se guardaron desde otra pantalla.
+    Profile p;
+    try {
+      p = await api.myProfile();
+      if (!mounted) return;
+      setState(() => _profile = p);
+    } catch (_) {
+      _showMessage('No se pudo actualizar tu perfil. Inténtalo nuevamente.');
+      return;
+    }
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => ProfileEditScreen(profile: p)),
     );
     if (changed == true) {
-      _loadCategories();
+      await _refreshProfile();
     }
   }
 
