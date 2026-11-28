@@ -52,6 +52,9 @@ class _ProfileEditScreenState extends State<ProfileEditScreen> {
         phone: _phone.text.trim(),
         district: _district.text.trim(),
       );
+      // Las pantallas que permanecen montadas en el IndexedStack deben
+      // volver a consultar el perfil para no conservar datos anteriores.
+      bumpProfileTick();
       if (!mounted) return;
       Navigator.of(context).pop(true);
     } on DenupeApiException catch (e) {
