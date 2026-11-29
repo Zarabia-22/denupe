@@ -170,6 +170,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       setState(() {
         _latitude = position.latitude;
         _longitude = position.longitude;
+        _reviewResult = null;
       });
       _showMessage('Ubicación capturada');
     } catch (_) {
@@ -314,7 +315,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _showAiLoadingDialog() async {
-    if (_suggestingAi) return;
+    if (_suggestingAi || _reviewingAi) return;
     final title = _title.text.trim();
     final description = _description.text.trim();
     if (title.length < 5 || description.length < 10) {
@@ -445,15 +446,16 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _showMessage('La denuncia cambió durante el análisis. Vuelve a ejecutar la revisión.');
       return;
     }
-    if (result == null) {
+    final review = result;
+    if (review == null) {
       _showMessage('No se recibió un resultado de revisión. Puedes continuar.');
       return;
     }
-    setState(() => _reviewResult = result);
+    setState(() => _reviewResult = review);
     if (_media.any((item) => item.mediaType == 'image') && photos.isEmpty) {
       _showMessage('No se enviaron fotografías por superar el límite de formato o tamaño. Se revisó el texto.');
     }
-    await _showAiReviewResult(result);
+    await _showAiReviewResult(review);
   }
 
   Future<void> _showAiReviewResult(AiReviewResult result) async {
@@ -771,7 +773,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                         ))
                     .toList(),
                 onTap: () => _setStep(0),
-                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; }); },
+                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
                 validator: (v) => v == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 12),
@@ -780,7 +782,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: _suggestingAi ? null : _showAiLoadingDialog,
+                  onPressed: _suggestingAi || _reviewingAi ? null : _showAiLoadingDialog,
                   icon: const Icon(Icons.auto_awesome_outlined),
                   label: const Text('Sugerir categoría con IA'),
                   style: OutlinedButton.styleFrom(
