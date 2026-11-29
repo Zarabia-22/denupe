@@ -582,7 +582,18 @@ class _InfoRow extends StatelessWidget {
           style: DefaultTextStyle.of(context).style,
           children: [
             TextSpan(
-              text: '$label: ',class _HistoryTile extends StatelessWidget {
+              text: '$label: ',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            TextSpan(text: detail),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HistoryTile extends StatelessWidget {
   const _HistoryTile({required this.entry, required this.isLast});
 
   final StatusHistory entry;
