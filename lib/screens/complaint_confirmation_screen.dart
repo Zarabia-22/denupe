@@ -46,6 +46,8 @@ class _ComplaintConfirmationScreenState
   AiPublicEntity? _selectedPublicEntity;
   String? _selectedTerritorialCategoryCode;
   String _entitySearchQuery = '';
+  bool _showEntityOptions = false;
+  bool _selectionFromAi = false;
   bool _loadingEntities = false;
   String? _entityCatalogError;
   String? _selectedAuthorityId;
@@ -163,6 +165,8 @@ class _ComplaintConfirmationScreenState
         _selectedPublicEntity = null;
         _selectedAuthorityId = null;
         _entitySuggestion = null;
+        _showEntityOptions = false;
+        _selectionFromAi = false;
       });
       return;
     }
@@ -185,6 +189,8 @@ class _ComplaintConfirmationScreenState
       _selectedTerritorialCategoryCode = null;
       _selectedAuthorityId = authority?.id;
       _entitySuggestion = null;
+      _showEntityOptions = false;
+      _selectionFromAi = false;
     });
   }
 
@@ -366,6 +372,7 @@ class _ComplaintConfirmationScreenState
     if (entity == null) return;
     _selectPublicEntity(entity);
     if (_selectedPublicEntity?.id == entity.id) {
+      setState(() => _selectionFromAi = true);
       _showMessage('Se seleccionó ${entity.nombre}.');
     }
   }
@@ -852,7 +859,82 @@ class _ComplaintConfirmationScreenState
                   ],
                 ),
                 const SizedBox(height: 16),
-                TextField(
+                TapRegion(
+                  onTapOutside: (_) {
+                    if (_showEntityOptions && mounted) {
+                      setState(() => _showEntityOptions = false);
+                    }
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: (_confirming || _suggestingEntity || _loadingEntities)
+                            ? null
+                            : () => setState(
+                                  () => _showEntityOptions = !_showEntityOptions,
+                                ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 13,
+                          ),
+                          decoration: BoxDecoration(
+                            color: DenuPeColors.background,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: _showEntityOptions
+                                  ? DenuPeColors.primary
+                                  : Colors.grey.shade300,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.account_balance_outlined,
+                                color: DenuPeColors.primary,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _selectedPublicEntity != null ||
+                                              _selectedTerritorialCategoryCode != null
+                                          ? 'Opción seleccionada'
+                                          : 'Seleccionar entidad o canal',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _selectedPublicEntity != null
+                                          ? _entityLabel(_selectedPublicEntity!)
+                                          : _selectedTerritorialCategoryCode != null
+                                              ? _selectedTerritorialOptionName()
+                                              : 'Toca para ver las opciones de ${_districtFor(null).isEmpty ? 'tu distrito' : _districtFor(null)}',
+                                      style: Theme.of(context).textTheme.bodySmall
+                                          ?.copyWith(color: Colors.grey.shade700),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                _showEntityOptions
+                                    ? Icons.keyboard_arrow_up
+                                    : Icons.keyboard_arrow_down,
+                                color: DenuPeColors.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showEntityOptions) ...[
+                        const SizedBox(height: 12),
+                                        TextField(
                   onChanged: (value) =>
                       setState(() => _entitySearchQuery = value),
                   decoration: InputDecoration(
@@ -991,36 +1073,68 @@ class _ComplaintConfirmationScreenState
                       ),
                     );
                   }),
-                if (_selectedPublicEntity != null || _selectedTerritorialCategoryCode != null) ...[
-                  const SizedBox(height: 5),
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: DenuPeColors.accent.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(
-                          Icons.check_circle_outline,
-                          color: DenuPeColors.accent,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: Text(
-                            'Opción seleccionada: ${_selectedPublicEntity == null ? _selectedTerritorialOptionName() : _entityLabel(_selectedPublicEntity!)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
+                      ],
+                      if (_selectedPublicEntity != null ||
+                          _selectedTerritorialCategoryCode != null) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: DenuPeColors.accent.withValues(alpha: 0.08),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: DenuPeColors.accent.withValues(alpha: 0.25),
                             ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Icon(
+                                Icons.check_circle,
+                                color: DenuPeColors.accent,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 9),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _selectionFromAi
+                                          ? 'Entidad recomendada por IA y seleccionada'
+                                          : 'Entidad seleccionada manualmente',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _selectedPublicEntity == null
+                                          ? _selectedTerritorialOptionName()
+                                          : _entityLabel(_selectedPublicEntity!),
+                                      style: const TextStyle(fontSize: 13),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Cambiar selección',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: (_confirming || _suggestingEntity)
+                                    ? null
+                                    : () => setState(
+                                          () => _showEntityOptions = true,
+                                        ),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                              ),
+                            ],
                           ),
                         ),
                       ],
-                    ),
+                    ],
                   ),
-                ],
+                ),
                 if (autoridad != null) ...[
                   const Divider(height: 20),
                   _SummaryRow(
@@ -1269,7 +1383,7 @@ class _ReviewSteps extends StatelessWidget {
   }
 }
 
-/// Diálogo de carga compartiendo el patrón visual de la recomendación de categoría.
+/// Diálogo de carga con el mismo patrón visual de las demás funciones de IA.
 class _EntitySuggestionLoadingDialog extends StatelessWidget {
   const _EntitySuggestionLoadingDialog();
 
