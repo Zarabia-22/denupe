@@ -872,7 +872,13 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
               const SizedBox(height: 16),
               const Text('Ubicación', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              GestureDetector(onTap: () => _setStep(1), child: const LocationPreview()),
+              GestureDetector(
+                onTap: () => _setStep(1),
+                child: LocationPreview(
+                  latitude: _latitude,
+                  longitude: _longitude,
+                ),
+              ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: _captureLocation,
