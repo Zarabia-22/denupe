@@ -100,9 +100,11 @@ class _ComplaintConfirmationScreenState
       if (!mounted) return;
       setState(() {
         _availableEntities = entities;
+        // El territorio debe corresponder a la ubicación del incidente (GPS),
+        // no al distrito de residencia guardado en el perfil.
         _resolvedDistrict = entities.isEmpty
-            ? widget.district
-            : entities.first.ambito['distrito'] ?? widget.district;
+            ? null
+            : entities.first.ambito['distrito']?.trim();
         _entityCatalogError = null;
       });
     } on AiEntityException catch (e) {
@@ -275,13 +277,37 @@ class _ComplaintConfirmationScreenState
 
   Future<void> _suggestEntity() async {
     if (_suggestingEntity || _confirming) return;
-    final territory = _territoryForDistrict(widget.district);
-    if (territory == null) {
+
+    // La IA y el catálogo manual deben usar la misma fuente territorial: el GPS
+    // de la denuncia. No se debe exigir ni utilizar el distrito del perfil.
+    if (widget.latitude == null || widget.longitude == null) {
       _showMessage(
-        'Completa tu distrito en el perfil para ver las opciones disponibles cerca de ti.',
+        'Necesitamos la ubicación GPS de la denuncia para identificar el distrito y sugerir una entidad.',
       );
       return;
     }
+    if (_loadingEntities) {
+      _showMessage(
+        'Estamos identificando el territorio de la denuncia. Inténtalo nuevamente en unos segundos.',
+      );
+      return;
+    }
+
+    final incidentDistrict = _resolvedDistrict?.trim();
+    if (incidentDistrict == null || incidentDistrict.isEmpty) {
+      _showMessage(
+        'No pudimos determinar el distrito a partir de la ubicación GPS. Actualiza la ubicación o selecciona una opción manualmente.',
+      );
+      return;
+    }
+    final territory = _territoryForDistrict(incidentDistrict);
+    if (territory == null) {
+      _showMessage(
+        'Aún no podemos sugerir entidades para el territorio detectado ($incidentDistrict). Puedes elegir una opción manualmente.',
+      );
+      return;
+    }
+
     setState(() => _suggestingEntity = true);
     // Espera el catálogo local antes de decidir si la recomendación puede
     // convertirse en uno de los tipos receptores que DenuPe almacena.
@@ -305,7 +331,7 @@ class _ComplaintConfirmationScreenState
         categoria: _categoryName(),
         departamento: territory['departamento']!,
         provincia: territory['provincia']!,
-        distrito: widget.district!.trim(),
+        distrito: incidentDistrict,
         titulo: widget.title,
         descripcion: widget.description,
         latitud: widget.latitude,
@@ -1064,8 +1090,9 @@ class _ComplaintConfirmationScreenState
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton.icon(
-                    onPressed:
-                        (_suggestingEntity || _confirming) ? null : _suggestEntity,
+                    onPressed: (_suggestingEntity || _confirming || _loadingEntities)
+                        ? null
+                        : _suggestEntity,
                     icon: _suggestingEntity
                         ? const SizedBox(
                             width: 18,

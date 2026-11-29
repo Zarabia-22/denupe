@@ -1,94 +1,116 @@
 # Auditoría de compatibilidad: Flutter → Backend DenuPe en Render
 
-**Rama:** `feature/migracion-final-backend-r2`  
-**Base:** `develop`  
-**Estado:** cliente HTTP y módulos REST/R2 implementados en esta rama; CI de Flutter en corrección final. InsForge SDK/variables se conservan hasta regresión aprobada.
+> **Actualización de estado — 2026-11-29:** esta auditoría contiene una fotografía histórica de la migración. Las secciones posteriores que describen consultas directas a InsForge o dependencias pendientes corresponden al estado anterior y no deben interpretarse como arquitectura vigente.
+>
+> **Estado actual verificado en el repositorio:**
+> - La app Flutter utiliza el cliente REST propio y pubspec.yaml no declara el SDK de InsForge.
+> - El código fuente de Flutter no contiene inicialización de InsForge. La búsqueda encontró una regla preventiva en AGENTS.md, documentación heredada y una función TypeScript antigua.
+> - La única dependencia ejecutable de InsForge encontrada en este repositorio es functions/send-notification-sms.ts, que importa npm:@insforge/sdk y usa INSFORGE_BASE_URL/API_KEY para invocar RPCs de SMS.
+> - El flujo SMS nuevo está documentado en Zarabia-22/denupe-backend: endpoint interno POST /api/v1/internal/notifications/sms/dispatch, programado por GitHub Actions cada 30 minutos. El workflow omite el envío si falta DENUPE_SMS_DISPATCH_SECRET.
+> - No se obtuvo acceso al panel de InsForge. Por tanto, sigue sin verificar si la función antigua está desplegada o programada externamente. El archivo no se elimina hasta confirmar y desactivar cualquier invocador antiguo.
+> - No se encontraron coincidencias de InsForge en las búsquedas realizadas sobre denupe-backend ni denupe-ia-backend. Estas búsquedas dependen de la indexación de GitHub y no inspeccionan configuraciones externas.
+>
+> **Alcance:** revisión estática de los repositorios GitHub accesibles. No se consultaron secretos, configuración de InsForge, despliegues externos, bases de datos ni logs de producción.
+
+**Rama de trabajo:** chore/remove-insforge-residuals  
+**Base:** develop
 
 ## Objetivo y reglas
 
-La aplicación Flutter debe consumir el backend principal `https://denupe-backend.onrender.com` para autenticación, perfiles, catálogos, denuncias, historial, evidencias y notificaciones. Cloudflare R2 se consume exclusivamente mediante URLs prefirmadas emitidas por el backend.
+La aplicación Flutter debe consumir el backend principal https://denupe-backend.onrender.com para autenticación, perfiles, catálogos, denuncias, historial, evidencias y notificaciones. Cloudflare R2 se consume exclusivamente mediante URLs prefirmadas emitidas por el backend.
 
-- Mantener InsForge activo e intacto durante toda la migración y el periodo de validación.
-- No modificar `denupe-ia-backend`.
+- Todas las operaciones de autenticación y datos de Flutter pasan por lib/services/denupe_api.dart.
+- No introducir SDK, URL, claves ni credenciales de InsForge en el cliente.
 - No publicar secretos ni incluir tokens/URLs prefirmadas en logs.
 - No cambiar la interfaz ni la lógica de negocio fuera del alcance de cada etapa.
-- No activar el cambio de backend en producción hasta completar pruebas de paridad y recuperación.
+- No retirar recursos externos de InsForge hasta comprobar que no tienen consumidores.
 
-## Hallazgos del cliente actual
+## Hallazgos vigentes de la revisión de referencias InsForge
 
-| Área | Implementación actual | Dependencia que debe retirarse |
+| Ubicación | Hallazgo | Acción |
 |---|---|---|
-| Arranque | `main.dart` carga configuración y llama `api.initialize()`; restaura JWT desde `flutter_secure_storage` y consulta `/auth/me`. | Inicialización del cliente HTTP y restauración del JWT desde almacenamiento seguro. |
-| Configuración | `config.dart` usa `DENUPE_API_URL` (fallback a backend Render); las claves InsForge se conservan temporalmente en `.env.example` hasta retirar dependencias tras regresión. | `DENUPE_API_BASE_URL`; IA se mantiene separada hasta completar su proxy. |
-| Sesión | `DenupeApi` usa JWT Bearer, refresh token rotativo, secure storage y `authStateTick`. | Estado de sesión propio, JWT Bearer y consulta `GET /api/v1/auth/me`. |
-| Registro/verificación | `signUp`, envío y validación OTP mediante InsForge. | `DenupeApi` consume registro pendiente, OTP y verificación; el backend exige OTP solo a registros nuevos para preservar acceso de cuentas migradas. |
-| Recuperación | Inserta en `solicitudes_recuperacion`, envía código, intercambia token y cambia contraseña con InsForge. | `DenupeApi` consume solicitud/reenvío OTP, intercambio y cambio de contraseña; backend revoca refresh sessions tras el cambio. |
-| Perfil | Lee `perfiles` y actualiza mediante RPC `actualizar_perfil`. | `GET/PATCH /api/v1/auth/me`; adaptado el objeto anidado `profile`. |
-| Categorías/autoridades | Consultas directas a tablas `categorias` y `autoridades`. | `GET /api/v1/catalogos/categorias` y `/autoridades`; campos compatibles en gran parte. |
-| Denuncias | CRUD mediante consultas directas a `denuncias`. | Endpoints REST `/api/v1/denuncias`; cliente y campos de asignación adaptados. |
-| Historial | Consulta directa a `historial_estados`. | `GET /api/v1/denuncias/{id}/historial`. |
-| Evidencias | Sube/borra objetos de `complaint-media` y escribe filas en `adjuntos_denuncia`. | Flujo R2 upload-url → PUT → confirm; URLs de descarga por adjunto y DELETE propietario implementados. |
-| Notificaciones | Consulta y actualiza `notificaciones` directamente. | `GET /api/v1/notificaciones` y `PATCH /api/v1/notificaciones/{id}/leida`. |
-| Tiempo real | Socket.IO conectado a InsForge con `realtime:subscribe`. | Reemplazado por polling autenticado cada 20 segundos mediante el mismo cliente HTTP, con refresh automático. |
-| IA | Servicios Flutter consumen el proxy autenticado del backend principal para categoría, entidad y territorio. | Backend IA permanece intacto; Flutter ya consume proxies autenticados del backend principal para sugerir categoría, listar entidades, catálogo territorial y sugerir entidad. |
+| AGENTS.md | Regla preventiva: no introducir SDK, URL, claves ni credenciales InsForge en Flutter. | Conservar; sigue siendo una regla de seguridad válida. |
+| functions/README.md | Documentación del flujo SMS nuevo y de la función heredada. | Actualizada en esta rama con estado y pasos de retiro. |
+| functions/send-notification-sms.ts | Función heredada que importa npm:@insforge/sdk, lee INSFORGE_BASE_URL y API_KEY, y ejecuta RPCs de InsForge. | Retiro pendiente de comprobar/deshabilitar primero cualquier despliegue, cron, trigger o invocador externo. |
+| Este documento | Contenía instrucciones y estados históricos de la migración. | Esta nota separa explícitamente el estado vigente del registro histórico. |
 
-## Incompatibilidades de contrato encontradas
+### Búsquedas realizadas
 
-1. **Registro:** Flutter espera `requireEmailVerification` y flujo OTP. El backend `POST /auth/register` devuelve `user`, `access_token` y `token_type`, sin verificación de correo.
-2. **Recuperación:** el backend no publica endpoints de solicitud, validación de código ni cambio de contraseña.
-3. **Perfil:** `GET /auth/me` devuelve datos de usuario y un objeto `profile`; el cliente debe dejar de buscar una fila de `perfiles`.
-4. **Creación de denuncia:** el cliente actual usa `autoridad_id`, `entidad_publica_id`, `entidad_publica_nombre` y `ruta_territorial_code`. El backend acepta y valida UBIGEO, autoridad, entidad pública y ruta territorial; deriva identidad del denunciante desde el perfil.
-5. **Respuesta de denuncia:** el backend serializa `entity_id`, `entity_name` y `district_ubigeo`; el modelo Flutter espera `entidad_publica_id` y `entidad_publica_nombre`. Debe normalizarse un único formato.
-6. **Adjuntos:** `GET /denuncias/{id}/adjuntos` devuelve `storage_key`, `url`, `media_type`, `mime_type` y fecha, pero el modelo Flutter exige `user_id`, ahora devuelto. El cliente solicita URL firmada de descarga por ID.
-7. **Eliminación de adjuntos:** el cliente actual borra objeto y fila directamente; el backend ofrece DELETE autenticado para borrar objeto R2 y metadato. No se debe simular ni borrar solo la fila.
-8. **Notificaciones:** la respuesta REST incluye `user_id`.
-9. **Personal funcionario:** revisar filtros por `autoridad_id`; la API filtra funcionarios por autoridad del perfil y limita detalle/historial/adjuntos/actualización de estado al mismo ámbito.
-10. **Tiempo real:** la conexión actual está acoplada a InsForge y no debe mantenerse apuntando a su URL después del cambio de autenticación.
+Se buscaron en Zarabia-22/denupe los términos InsForge, insforge, insforge.com, INSFORGE_, INSFORGE_BASE_URL, @insforge/sdk y createAdminClient.
 
-## Orden de migración acordado
+Resultados:
+- No se encontraron referencias a dominios insforge.com en el código indexado.
+- No se encontraron otras variables INSFORGE_* fuera de la función SMS heredada.
+- No se encontraron otras importaciones del SDK ni llamadas a createAdminClient.
+- La única otra referencia relevante es la instrucción de seguridad en AGENTS.md.
+- Búsquedas equivalentes de InsForge en denupe-backend y denupe-ia-backend no devolvieron coincidencias.
 
-| Etapa | Trabajo | Condición para avanzar |
+Las búsquedas de código de GitHub dependen de su índice y de la rama predeterminada; no prueban la ausencia de referencias en secretos, variables de entorno, servicios externos, ramas no indexadas o despliegues.
+
+## Flujo SMS vigente en el repositorio backend
+
+El repositorio Zarabia-22/denupe-backend contiene .github/workflows/dispatch-sms.yml con:
+- ejecución programada cada 30 minutos;
+- ejecución manual mediante workflow_dispatch;
+- llamada al endpoint interno del backend principal;
+- omisión del paso de despacho cuando no existe DENUPE_SMS_DISPATCH_SECRET.
+
+La presencia del workflow confirma que existe una programación declarada en el repositorio. No confirma que el secreto esté configurado, que el endpoint esté operativo ni que se hayan completado entregas SMS. Estas condiciones requieren revisar los runs de Actions y el estado del servicio backend.
+
+## Registro histórico de la migración
+
+La información de las secciones siguientes se conserva como registro del análisis original y de las decisiones de compatibilidad. Las referencias a consultas directas a InsForge describen el diseño anterior, no el flujo actual de Flutter.
+
+## Hallazgos del cliente durante la migración
+
+| Área | Implementación durante la migración | Sustitución prevista/realizada |
 |---|---|---|
-| 0 | Congelar contratos y cerrar brechas del backend (ver documento complementario en el repositorio backend). | Contratos de auth, perfil, denuncia, adjuntos, notificaciones y staff aprobados. |
+| Arranque | main.dart cargaba configuración y restauraba sesión. | Cliente HTTP propio y restauración del JWT desde almacenamiento seguro. |
+| Configuración | Existían valores y claves de InsForge en la configuración anterior. | DENUPE_API_URL apunta al backend propio. |
+| Sesión | Autenticación anterior acoplada a InsForge. | JWT Bearer, refresh token rotativo y secure storage mediante DenupeApi. |
+| Registro/verificación | Registro y OTP mediante InsForge. | Endpoints propios de registro y verificación por OTP. |
+| Recuperación | Flujo de recuperación mediante InsForge. | Endpoints propios de solicitud, validación y cambio de contraseña. |
+| Perfil | Lectura y actualización directa de perfiles. | GET/PATCH /api/v1/auth/me. |
+| Categorías/autoridades | Consultas directas a tablas. | Catálogos REST del backend. |
+| Denuncias | CRUD mediante consultas directas. | Endpoints REST /api/v1/denuncias. |
+| Historial | Consulta directa a historial_estados. | Endpoint REST de historial. |
+| Evidencias | Objetos en almacenamiento anterior y filas de adjuntos. | URLs prefirmadas de Cloudflare R2 y confirmación mediante backend. |
+| Notificaciones | Lectura y actualización directa. | Endpoints REST propios. |
+| Tiempo real | Socket conectado a InsForge. | Polling autenticado cada 20 segundos. |
+| IA | Servicios Flutter consumían servicios separados. | Proxies autenticados del backend principal hacia el backend IA. |
+
+## Orden de migración acordado (registro histórico)
+
+| Etapa | Trabajo | Condición histórica para avanzar |
+|---|---|---|
+| 0 | Congelar contratos y cerrar brechas del backend. | Contratos de auth, perfil, denuncia, adjuntos, notificaciones y staff aprobados. |
 | 1 | Crear cliente HTTP, manejo uniforme de errores, JWT y almacenamiento seguro. | Login, restauración de sesión, expiración y logout probados. |
 | 2 | Migrar registro, verificación y recuperación. | Backend dispone de OTP/correo y pruebas de seguridad. |
 | 3 | Migrar perfil y catálogos. | Modelos y formularios conservan los datos actuales. |
 | 4 | Migrar denuncias, historial y panel de funcionarios. | Crear/listar/detallar/editar/actualizar estado y permisos probados. |
 | 5 | Migrar evidencias a R2. | PUT firmado, confirmación HEAD, descarga y manejo de expiración probados en dispositivo. |
 | 6 | Migrar notificaciones y decidir reemplazo realtime. | Lectura, marcado y actualización probados; sin dependencia de socket InsForge. |
-| 7 | Migrar IA a través del proxy del backend principal. | Todos los endpoints de categoría/entidad/territorio necesarios están expuestos y validados. |
+| 7 | Migrar IA a través del proxy del backend principal. | Todos los endpoints necesarios expuestos y validados. |
 | 8 | Retirar dependencias InsForge del cliente. | Búsqueda estática sin referencias funcionales y regresión integral aprobada. |
 
-## Archivos Flutter prioritarios
+## Archivos Flutter prioritarios (referencia histórica)
 
-- `lib/main.dart`, `lib/config.dart`, `lib/app.dart`
-- `lib/services/app_scope.dart`, `lib/services/denupe_api.dart`, `lib/services/complaint_realtime.dart`
-- `lib/models.dart`
-- `lib/screens/login_screen.dart`, `register_screen.dart`, `new_complaint_screen.dart`, `complaint_detail_screen.dart`, `mis_denuncias_screen.dart`, `profile_screen.dart`, `notifications_screen.dart`, `panel_municipal_screen.dart`
+- lib/main.dart, lib/config.dart, lib/app.dart
+- lib/services/app_scope.dart, lib/services/denupe_api.dart, lib/services/complaint_realtime.dart
+- lib/models.dart
+- Pantallas de autenticación, denuncias, perfil, notificaciones y panel municipal.
 
-## Validación pendiente
+## Validación y límites
 
-Esta auditoría se basa en el código fuente y los contratos publicados en los repositorios. No se ha ejecutado Flutter, no se ha iniciado sesión con una cuenta real y no se ha realizado ninguna escritura contra datos productivos. Las pruebas en dispositivo se harán después de implementar cada etapa.
+Esta actualización es una auditoría estática del código accesible. No se inició sesión con una cuenta real, no se realizaron escrituras contra datos productivos y no se consultó el panel de InsForge.
 
+Para cerrar la retirada de la función SMS antigua aún se requiere:
+1. Confirmar en InsForge si send-notification-sms está desplegada.
+2. Revisar y desactivar cron jobs, triggers, webhooks y otros invocadores antiguos.
+3. Confirmar en GitHub Actions los runs del workflow nuevo y verificar la configuración del secreto sin revelar su valor.
+4. Validar un envío controlado con el backend principal y descartar duplicados.
+5. Eliminar la función heredada y sus referencias solo después de completar los pasos anteriores.
 
-## Implementación realizada en esta rama (2026-11-27)
+## Resultado histórico de CI
 
-- Cliente HTTP único en `lib/services/denupe_api.dart`: manejo de errores, Bearer JWT, refresh token rotativo, secure storage, restauración de sesión y logout.
-- `main.dart`, `app.dart` y `app_scope.dart` conectados al estado de sesión propio; pantallas de login, registro, verificación, recuperación y perfil adaptadas a excepciones del backend.
-- Catálogos, perfil, denuncias, historial, panel municipal y notificaciones consumen REST.
-- Evidencias usan presigned PUT a R2, confirmación, URL firmada GET y eliminación.
-- Realtime sustituido por polling autenticado que comparte el cliente HTTP y renueva JWT cuando es necesario.
-- Admin se incluye en el panel de gestión.
-- InsForge SDK permanece declarado en dependencias/configuración como medida temporal; la inicialización funcional ya fue retirada de `main.dart`, pero no se borrará la dependencia hasta que el análisis, pruebas y regresión completa queden aprobados.
-
-### Resultado de CI observado
-
-Flutter CI quedó aprobado: `flutter analyze --no-fatal-infos` y `flutter test` finalizaron correctamente en [run 45943132594](https://github.com/Zarabia-22/denupe/actions/runs/45943132594). La ejecución inicial había detectado errores de tipos y un import no usado; fueron corregidos antes de la ejecución aprobada.
-
-### Pendientes de validación
-
-1. CI verde final en Flutter.
-2. SMTP real en Render y prueba de registro/verificación/recuperación.
-3. E2E del cliente Flutter en dispositivo: login, perfil, catálogos, crear denuncia, R2 foto/vídeo, descarga, eliminación, notificaciones y permisos de dos autoridades.
-4. Proxies de IA: implementar pruebas E2E contra el backend IA desplegado.
-5. Retirar InsForge SDK, claves y variables solo después de aprobar regresión integral y comprobar que el servicio IA conserva su dependencia independiente.
+La auditoría anterior registró un Flutter CI aprobado en el run 45943132594. Ese resultado es histórico y no sustituye la ejecución de CI de esta rama.
