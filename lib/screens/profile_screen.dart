@@ -21,7 +21,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    profileTick.addListener(_onProfileChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    profileTick.removeListener(_onProfileChanged);
+    super.dispose();
+  }
+
+  void _onProfileChanged() {
+    if (mounted) _load();
   }
 
   Future<void> _load() async {
@@ -47,8 +58,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _edit() async {
-    final profile = _profile;
-    if (profile == null) return;
+    // No abrir el formulario con una copia antigua del perfil: el usuario
+    // pudo actualizar sus datos desde otra pantalla del IndexedStack.
+    Profile profile;
+    try {
+      profile = await api.myProfile();
+      if (!mounted) return;
+      setState(() => _profile = profile);
+    } catch (_) {
+      if (mounted) _load();
+      return;
+    }
     final changed = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ProfileEditScreen(profile: profile),

@@ -64,6 +64,13 @@ String authorityNameFromCache(String? id) {
 /// (cambios de estado detectados por sondeo, lectura, etc.) para refrescar la pantalla.
 final ValueNotifier<int> notificationsTick = ValueNotifier<int>(0);
 
+/// Notifica a las pantallas cuando el perfil del usuario cambia.
+final ValueNotifier<int> profileTick = ValueNotifier<int>(0);
+
+void bumpProfileTick() {
+  profileTick.value++;
+}
+
 void bumpNotificationsTick() {
   notificationsTick.value++;
 }
