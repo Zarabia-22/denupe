@@ -40,7 +40,6 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     if (_activeStep != step && mounted) setState(() => _activeStep = step);
   }
 
-  // Marca un paso como completo únicamente cuando cumple sus condiciones.
   void _completeStep(int step) {
     if (!mounted) return;
     setState(() {
@@ -59,8 +58,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
 
   bool get _locationStepIsValid {
     final hasGps = _latitude != null && _longitude != null;
-    final reference = _address.text.trim();
-    return hasGps || reference.length >= 5;
+    return hasGps || _address.text.trim().length >= 5;
   }
 
   void _syncDataProgress() => _syncStepProgress(0, _dataStepIsValid);
@@ -228,8 +226,6 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickImage() async {
-    // El paso Evidencia avanza al pulsar Foto, aunque luego se cancele
-    // el selector o no se adjunte ningún archivo.
     _completeStep(2);
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
@@ -240,8 +236,6 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickVideo() async {
-    // El paso Evidencia avanza al pulsar Video, independientemente
-    // de que finalmente se seleccione un archivo.
     _completeStep(2);
     final file = await _picker.pickVideo(source: ImageSource.gallery);
     await _addMedia(file, 'video');
@@ -326,10 +320,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     setState(() {
       _latitude = null;
       _longitude = null;
+      _completedSteps.clear();
+      _activeStep = 0;
       _suggestedCategoryId = null;
       _reviewResult = null;
-      _activeStep = 0;
-      _completedSteps.clear();
     });
     _showMessage('Denuncia enviada. ¡Gracias por reportar!');
     widget.onCreated?.call();
@@ -1032,7 +1026,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                 ]),
               ),
               const SizedBox(height: 16),
-              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; _activeStep = 0; _completedSteps.clear(); }); }, child: const Text('Cancelar'))),
+              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; }); }, child: const Text('Cancelar'))),
  const SizedBox(width: 8), Expanded(child: FilledButton.icon(
                 onPressed: !_profileComplete ? null : _submit,
                 style: FilledButton.styleFrom(
@@ -1252,14 +1246,14 @@ class _ComplaintSteps extends StatelessWidget {
                   child: completedSteps.contains(index)
                       ? const Icon(Icons.check, size: 15, color: DenuPeColors.surface)
                       : Text('${index + 1}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: index == activeStep
-                                ? FontWeight.bold : FontWeight.normal,
-                            color: index == activeStep
-                                ? DenuPeColors.surface : DenuPeColors.text,
-                          ),
-                        ),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: index == activeStep
+                          ? FontWeight.bold : FontWeight.normal,
+                      color: index == activeStep
+                          ? DenuPeColors.surface : DenuPeColors.text,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Text(steps[index],
