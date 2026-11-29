@@ -40,8 +40,8 @@ class LocationPreview extends StatelessWidget {
             return SizedBox(height: height, child: _emptyPreview());
           }
 
-          final worldSize = _tileSize * math.pow(2, _zoom);
-          final safeLatitude = lat.clamp(-_maxLatitude, _maxLatitude);
+          final worldSize = _tileSize * math.pow(2, _zoom).toDouble();
+          final safeLatitude = lat.clamp(-_maxLatitude, _maxLatitude).toDouble();
           final latitudeRadians = safeLatitude * math.pi / 180;
           final centerX = ((lon + 180) / 360) * worldSize;
           final centerY = (0.5 -
