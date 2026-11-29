@@ -40,13 +40,44 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     if (_activeStep != step && mounted) setState(() => _activeStep = step);
   }
 
-  // El progreso se registra por interacción del usuario, no por el mero
-  // cambio de foco o por el resultado de un selector externo.
+  // Marca un paso como completo únicamente cuando cumple sus condiciones.
   void _completeStep(int step) {
     if (!mounted) return;
     setState(() {
       _completedSteps.add(step);
       _activeStep = step;
+    });
+  }
+
+  bool get _dataStepIsValid {
+    final hasValidText = _title.text.trim().length >= 5 &&
+        _description.text.trim().length >= 10;
+    final hasCategory = _categoryId != null &&
+        _cats.any((category) => category.id == _categoryId);
+    return hasValidText && hasCategory && _profileComplete;
+  }
+
+  bool get _locationStepIsValid {
+    final hasGps = _latitude != null && _longitude != null;
+    final reference = _address.text.trim();
+    return hasGps || reference.length >= 5;
+  }
+
+  void _syncDataProgress() => _syncStepProgress(0, _dataStepIsValid);
+
+  void _syncLocationProgress() =>
+      _syncStepProgress(1, _locationStepIsValid);
+
+  void _syncStepProgress(int step, bool isValid) {
+    if (!mounted) return;
+    final alreadyCompleted = _completedSteps.contains(step);
+    if (alreadyCompleted == isValid) return;
+    setState(() {
+      if (isValid) {
+        _completedSteps.add(step);
+      } else {
+        _completedSteps.remove(step);
+      }
     });
   }
   String? _categoryId;
@@ -72,9 +103,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _title.addListener(_invalidateReview);
     _description.addListener(_invalidateReview);
     _address.addListener(_invalidateReview);
-    _titleFocus.addListener(() { if (_titleFocus.hasFocus) _completeStep(0); });
-    _descriptionFocus.addListener(() { if (_descriptionFocus.hasFocus) _completeStep(0); });
-    _addressFocus.addListener(() { if (_addressFocus.hasFocus) _completeStep(1); });
+    _title.addListener(_syncDataProgress);
+    _description.addListener(_syncDataProgress);
+    _address.addListener(_syncLocationProgress);
   }
 
   @override
@@ -85,6 +116,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _title.removeListener(_invalidateReview);
     _description.removeListener(_invalidateReview);
     _address.removeListener(_invalidateReview);
+    _title.removeListener(_syncDataProgress);
+    _description.removeListener(_syncDataProgress);
+    _address.removeListener(_syncLocationProgress);
     _title.dispose();
     _description.dispose();
     _address.dispose();
@@ -123,6 +157,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       if (_categoryId == null && list.isNotEmpty) {
         setState(() => _categoryId = list.first.id);
       }
+      _syncDataProgress();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -183,7 +218,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         _longitude = position.longitude;
         _reviewResult = null;
       });
-      _completeStep(1);
+      _syncLocationProgress();
+      _setStep(1);
       _showMessage('Ubicación capturada');
     } catch (_) {
       _showMessage('No se pudo obtener la ubicación');
@@ -245,9 +281,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _submit() async {
-    _setStep(3);
     if (!_formKey.currentState!.validate()) {
       _setStep(0);
+      _syncDataProgress();
       return;
     }
     if (!_profileComplete) {
@@ -257,8 +293,14 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     final categoryId = _categoryId;
     if (categoryId == null) {
       _showMessage('Selecciona una categoría');
+      _syncDataProgress();
       return;
     }
+    _syncDataProgress();
+    setState(() {
+      _activeStep = 3;
+      _completedSteps.add(3);
+    });
     final submitted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ComplaintConfirmationScreen(
@@ -800,7 +842,14 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                         ))
                     .toList(),
                 onTap: () => _completeStep(0),
-                onChanged: (v) { _completeStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
+                onChanged: (v) {
+                  setState(() {
+                    _categoryId = v;
+                    _suggestedCategoryId = null;
+                    _reviewResult = null;
+                  });
+                  _syncDataProgress();
+                },
                 validator: (v) => v == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 12),
@@ -888,7 +937,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
               const Text('Ubicación', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               GestureDetector(
-                onTap: () => _completeStep(1),
+                onTap: () => _setStep(1),
                 child: LocationPreview(
                   latitude: _latitude,
                   longitude: _longitude,
