@@ -184,7 +184,13 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
           if (_history.isEmpty)
             const Text('Esta denuncia aún no tiene actualizaciones.')
           else
-            ..._history.map((h) => _HistoryTile(entry: h)),
+            ...List.generate(
+              _history.length,
+              (index) => _HistoryTile(
+                entry: _history[index],
+                isLast: index == _history.length - 1,
+              ),
+            ),
           const SizedBox(height: 24),
         ],
       ),
@@ -576,37 +582,92 @@ class _InfoRow extends StatelessWidget {
           style: DefaultTextStyle.of(context).style,
           children: [
             TextSpan(
-              text: '$label: ',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            TextSpan(text: detail),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _HistoryTile extends StatelessWidget {
-  const _HistoryTile({required this.entry});
+              text: '$label: ',class _HistoryTile extends StatelessWidget {
+  const _HistoryTile({required this.entry, required this.isLast});
 
   final StatusHistory entry;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     final color = _statusColor(entry.status);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(Icons.circle, size: 14, color: color),
-      title: Text(statusLabel(entry.status)),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (entry.note != null && entry.note!.isNotEmpty)
-            Text(entry.note!, textAlign: TextAlign.left),
-          Text(
-            _fmt(entry.createdAt),
-            style: Theme.of(context).textTheme.bodySmall,
+          SizedBox(
+            width: 34,
+            child: Column(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: color, width: 1.5),
+                  ),
+                  child: Icon(_statusIcon(entry.status), size: 16, color: color),
+                ),
+                if (!isLast)
+                  Expanded(
+                    child: Container(
+                      width: 2,
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      color: DenuPeColors.border,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              margin: EdgeInsets.only(bottom: isLast ? 0 : 14),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: DenuPeColors.surface,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: DenuPeColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    statusLabel(entry.status),
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (entry.note != null && entry.note!.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    Text(
+                      entry.note!,
+                      style: const TextStyle(
+                        color: DenuPeColors.text,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      const Icon(Icons.schedule, size: 13, color: Color(0xFF64748B)),
+                      const SizedBox(width: 5),
+                      Text(
+                        _fmt(entry.createdAt),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: const Color(0xFF64748B),
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           ),
         ],
       ),
