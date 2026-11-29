@@ -34,9 +34,49 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   final _descriptionFocus = FocusNode();
   final _addressFocus = FocusNode();
   int _activeStep = 0;
+  final Set<int> _completedSteps = <int>{};
 
   void _setStep(int step) {
     if (_activeStep != step && mounted) setState(() => _activeStep = step);
+  }
+
+  void _completeStep(int step) {
+    if (!mounted) return;
+    setState(() {
+      _completedSteps.add(step);
+      _activeStep = step;
+    });
+  }
+
+  bool get _dataStepIsValid {
+    final hasValidText = _title.text.trim().length >= 5 &&
+        _description.text.trim().length >= 10;
+    final hasCategory = _categoryId != null &&
+        _cats.any((category) => category.id == _categoryId);
+    return hasValidText && hasCategory && _profileComplete;
+  }
+
+  bool get _locationStepIsValid {
+    final hasGps = _latitude != null && _longitude != null;
+    return hasGps || _address.text.trim().length >= 5;
+  }
+
+  void _syncDataProgress() => _syncStepProgress(0, _dataStepIsValid);
+
+  void _syncLocationProgress() =>
+      _syncStepProgress(1, _locationStepIsValid);
+
+  void _syncStepProgress(int step, bool isValid) {
+    if (!mounted) return;
+    final alreadyCompleted = _completedSteps.contains(step);
+    if (alreadyCompleted == isValid) return;
+    setState(() {
+      if (isValid) {
+        _completedSteps.add(step);
+      } else {
+        _completedSteps.remove(step);
+      }
+    });
   }
   String? _categoryId;
   String? _suggestedCategoryId;
@@ -61,9 +101,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _title.addListener(_invalidateReview);
     _description.addListener(_invalidateReview);
     _address.addListener(_invalidateReview);
-    _titleFocus.addListener(() { if (_titleFocus.hasFocus) _setStep(0); });
-    _descriptionFocus.addListener(() { if (_descriptionFocus.hasFocus) _setStep(0); });
-    _addressFocus.addListener(() { if (_addressFocus.hasFocus) _setStep(1); });
+    _title.addListener(_syncDataProgress);
+    _description.addListener(_syncDataProgress);
+    _address.addListener(_syncLocationProgress);
   }
 
   @override
@@ -74,6 +114,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _title.removeListener(_invalidateReview);
     _description.removeListener(_invalidateReview);
     _address.removeListener(_invalidateReview);
+    _title.removeListener(_syncDataProgress);
+    _description.removeListener(_syncDataProgress);
+    _address.removeListener(_syncLocationProgress);
     _title.dispose();
     _description.dispose();
     _address.dispose();
@@ -92,6 +135,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       final profile = await api.myProfile();
       if (!mounted) return;
       setState(() => _profile = profile);
+      _syncDataProgress();
     } catch (_) {
       // Se conserva la información actual y se permite reintentar después.
     }
@@ -112,6 +156,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       if (_categoryId == null && list.isNotEmpty) {
         setState(() => _categoryId = list.first.id);
       }
+      _syncDataProgress();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -172,6 +217,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         _longitude = position.longitude;
         _reviewResult = null;
       });
+      _syncLocationProgress();
+      _setStep(1);
       _showMessage('Ubicación capturada');
     } catch (_) {
       _showMessage('No se pudo obtener la ubicación');
@@ -179,7 +226,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickImage() async {
-    _setStep(2);
+    _completeStep(2);
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
       maxWidth: 2048,
@@ -189,7 +236,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickVideo() async {
-    _setStep(2);
+    _completeStep(2);
     final file = await _picker.pickVideo(source: ImageSource.gallery);
     await _addMedia(file, 'video');
   }
@@ -229,9 +276,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _submit() async {
-    _setStep(3);
     if (!_formKey.currentState!.validate()) {
       _setStep(0);
+      _syncDataProgress();
       return;
     }
     if (!_profileComplete) {
@@ -241,8 +288,14 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     final categoryId = _categoryId;
     if (categoryId == null) {
       _showMessage('Selecciona una categoría');
+      _syncDataProgress();
       return;
     }
+    _syncDataProgress();
+    setState(() {
+      _activeStep = 3;
+      _completedSteps.add(3);
+    });
     final submitted = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => ComplaintConfirmationScreen(
@@ -267,6 +320,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     setState(() {
       _latitude = null;
       _longitude = null;
+      _completedSteps.clear();
+      _activeStep = 0;
       _suggestedCategoryId = null;
       _reviewResult = null;
     });
@@ -734,7 +789,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
           elevation: 1,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: _ComplaintSteps(activeStep: _activeStep),
+            child: _ComplaintSteps(
+              activeStep: _activeStep,
+              completedSteps: _completedSteps,
+            ),
           ),
         ),
         Expanded(
@@ -778,8 +836,14 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                           child: Text(c.name),
                         ))
                     .toList(),
-                onTap: () => _setStep(0),
-                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
+                onChanged: (v) {
+                  setState(() {
+                    _categoryId = v;
+                    _suggestedCategoryId = null;
+                    _reviewResult = null;
+                  });
+                  _syncDataProgress();
+                },
                 validator: (v) => v == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 12),
@@ -1140,9 +1204,13 @@ String _mimeFromName(String filename, String mediaType) {
   return 'video/mp4';
 }
 class _ComplaintSteps extends StatelessWidget {
-  const _ComplaintSteps({required this.activeStep});
+  const _ComplaintSteps({
+    required this.activeStep,
+    required this.completedSteps,
+  });
 
   final int activeStep;
+  final Set<int> completedSteps;
 
   @override
   Widget build(BuildContext context) {
@@ -1163,15 +1231,21 @@ class _ComplaintSteps extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: index == activeStep
                         ? DenuPeColors.primary
-                        : DenuPeColors.surface,
+                        : completedSteps.contains(index)
+                            ? DenuPeColors.success
+                            : DenuPeColors.surface,
                     border: Border.all(
-                      color: index <= activeStep
+                      color: index == activeStep
                           ? DenuPeColors.primary
-                          : DenuPeColors.border,
+                          : completedSteps.contains(index)
+                              ? DenuPeColors.success
+                              : DenuPeColors.border,
                       width: 1.5,
                     ),
                   ),
-                  child: Text('${index + 1}',
+                  child: completedSteps.contains(index)
+                      ? const Icon(Icons.check, size: 15, color: DenuPeColors.surface)
+                      : Text('${index + 1}',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: index == activeStep
@@ -1187,8 +1261,11 @@ class _ComplaintSteps extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     color: index == activeStep
-                        ? DenuPeColors.primary : DenuPeColors.text,
-                    fontWeight: index == activeStep
+                        ? DenuPeColors.primary
+                        : completedSteps.contains(index)
+                            ? DenuPeColors.success
+                            : DenuPeColors.text,
+                    fontWeight: index == activeStep || completedSteps.contains(index)
                         ? FontWeight.w600 : FontWeight.normal,
                   ),
                 ),
@@ -1202,8 +1279,8 @@ class _ComplaintSteps extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   height: 2,
-                  color: index < activeStep
-                      ? DenuPeColors.primary
+                  color: completedSteps.contains(index)
+                      ? DenuPeColors.success
                       : DenuPeColors.border,
                 ),
               ),
