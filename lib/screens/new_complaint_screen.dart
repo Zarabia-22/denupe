@@ -842,7 +842,6 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                           child: Text(c.name),
                         ))
                     .toList(),
-                onTap: () => _completeStep(0),
                 onChanged: (v) {
                   setState(() {
                     _categoryId = v;
