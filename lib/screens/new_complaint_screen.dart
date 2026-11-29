@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models.dart';
 import '../services/app_scope.dart';
 import '../services/ai_category_service.dart';
+import '../services/ai_review_service.dart';
 import 'complaint_confirmation_screen.dart';
 import 'profile_edit_screen.dart';
 
@@ -40,6 +41,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   String? _categoryId;
   String? _suggestedCategoryId;
   bool _suggestingAi = false;
+  bool _reviewingAi = false;
+  AiReviewResult? _reviewResult;
   String? _error;
   bool _loading = false;
   double? _latitude;
@@ -55,6 +58,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _loadCategories();
     _title.addListener(_invalidateSuggestion);
     _description.addListener(_invalidateSuggestion);
+    _title.addListener(_invalidateReview);
+    _description.addListener(_invalidateReview);
+    _address.addListener(_invalidateReview);
     _titleFocus.addListener(() { if (_titleFocus.hasFocus) _setStep(0); });
     _descriptionFocus.addListener(() { if (_descriptionFocus.hasFocus) _setStep(0); });
     _addressFocus.addListener(() { if (_addressFocus.hasFocus) _setStep(1); });
@@ -65,6 +71,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     profileTick.removeListener(_onProfileChanged);
     _title.removeListener(_invalidateSuggestion);
     _description.removeListener(_invalidateSuggestion);
+    _title.removeListener(_invalidateReview);
+    _description.removeListener(_invalidateReview);
+    _address.removeListener(_invalidateReview);
     _title.dispose();
     _description.dispose();
     _address.dispose();
@@ -161,6 +170,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       setState(() {
         _latitude = position.latitude;
         _longitude = position.longitude;
+        _reviewResult = null;
       });
       _showMessage('Ubicación capturada');
     } catch (_) {
@@ -197,6 +207,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         return;
       }
       setState(() {
+        _reviewResult = null;
         _media.add(ComplaintAttachment(
           name: file.name,
           mediaType: mediaType,
@@ -211,7 +222,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
 
   void _removeMedia(int index) {
     _setStep(2);
-    setState(() => _media.removeAt(index));
+    setState(() {
+      _media.removeAt(index);
+      _reviewResult = null;
+    });
   }
 
   Future<void> _submit() async {
@@ -254,6 +268,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _latitude = null;
       _longitude = null;
       _suggestedCategoryId = null;
+      _reviewResult = null;
     });
     _showMessage('Denuncia enviada. ¡Gracias por reportar!');
     widget.onCreated?.call();
@@ -300,7 +315,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _showAiLoadingDialog() async {
-    if (_suggestingAi) return;
+    if (_suggestingAi || _reviewingAi) return;
     final title = _title.text.trim();
     final description = _description.text.trim();
     if (title.length < 5 || description.length < 10) {
@@ -361,12 +376,226 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     setState(() => _suggestedCategoryId = category.id);
   }
 
+
+  void _invalidateReview() {
+    if (_reviewResult != null && mounted) setState(() => _reviewResult = null);
+  }
+
+  Future<void> _reviewWithAi() async {
+    if (_reviewingAi || _suggestingAi) return;
+    if (!_formKey.currentState!.validate()) {
+      _setStep(0);
+      return;
+    }
+    final category = _cats.where((item) => item.id == _categoryId).firstOrNull;
+    if (category == null) {
+      _showMessage('Selecciona una categoría antes de revisar la denuncia.');
+      return;
+    }
+    final title = _title.text.trim();
+    final description = _description.text.trim();
+    final photos = _media.where((item) =>
+      item.mediaType == 'image' &&
+      item.bytes.length <= 3 * 1024 * 1024 &&
+      const ['image/jpeg', 'image/png', 'image/webp'].contains(item.contentType)
+    ).take(4).toList();
+    final addressSnapshot = _address.text.trim();
+    final latitudeSnapshot = _latitude;
+    final longitudeSnapshot = _longitude;
+    final photoSnapshot = photos.map((item) => item.name).join('|');
+    final location = _address.text.trim().isNotEmpty
+        ? _address.text.trim()
+        : (_latitude != null && _longitude != null
+            ? 'Latitud ' + _latitude!.toStringAsFixed(5) +
+                ', longitud ' + _longitude!.toStringAsFixed(5)
+            : null);
+
+    setState(() { _reviewingAi = true; _reviewResult = null; });
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const AlertDialog(
+        content: Row(children: [
+          CircularProgressIndicator(),
+          SizedBox(width: 20),
+          Expanded(child: Text('Analizando tu denuncia...')),
+        ]),
+      ),
+    );
+
+    AiReviewResult? result;
+    String? error;
+    try {
+      result = await AiReviewService().revisarDenuncia(
+        titulo: title,
+        descripcion: description,
+        categoria: category.name,
+        ubicacion: location,
+        adjuntos: photos,
+      );
+    } on AiReviewException catch (exception) {
+      error = exception.message;
+    } catch (_) {
+      error = 'No se pudo revisar la denuncia. Puedes continuar con el registro.';
+    } finally {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+        setState(() => _reviewingAi = false);
+      }
+    }
+    if (!mounted) return;
+    if (error != null) { _showMessage(error); return; }
+    final currentPhotoSnapshot = _media.where((item) =>
+      item.mediaType == 'image' &&
+      item.bytes.length <= 3 * 1024 * 1024 &&
+      const ['image/jpeg', 'image/png', 'image/webp'].contains(item.contentType)
+    ).take(4).map((item) => item.name).join('|');
+    if (title != _title.text.trim() || description != _description.text.trim() ||
+        category.id != _categoryId || addressSnapshot != _address.text.trim() ||
+        latitudeSnapshot != _latitude || longitudeSnapshot != _longitude ||
+        photoSnapshot != currentPhotoSnapshot) {
+      _showMessage('La denuncia cambió durante el análisis. Vuelve a ejecutar la revisión.');
+      return;
+    }
+    final review = result;
+    if (review == null) {
+      _showMessage('No se recibió un resultado de revisión. Puedes continuar.');
+      return;
+    }
+    setState(() => _reviewResult = review);
+    if (_media.any((item) => item.mediaType == 'image') && photos.isEmpty) {
+      _showMessage('No se enviaron fotografías por superar el límite de formato o tamaño. Se revisó el texto.');
+    }
+    await _showAiReviewResult(review);
+  }
+
+  Future<void> _showAiReviewResult(AiReviewResult result) async {
+    final suggestion = result.imageDescriptionSuggestion;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: 0.88,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(children: [
+                  const Icon(Icons.document_scanner_outlined, color: DenuPeColors.primary),
+                  const SizedBox(width: 8),
+                  const Expanded(child: Text('Revisión inteligente', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700))),
+                  IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+                ]),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: result.status == 'correcta'
+                        ? DenuPeColors.success.withValues(alpha: 0.10)
+                        : DenuPeColors.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(result.status == 'correcta' ? 'Tu denuncia está bien encaminada' : 'Hay aspectos que podrías mejorar', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 5),
+                    Text(result.summary),
+                  ]),
+                ),
+                if (result.correctAspects.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('Aspectos correctos', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  ...result.correctAspects.map((item) => Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Icon(Icons.check_circle_outline, color: DenuPeColors.success, size: 18),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(item)),
+                    ]),
+                  )),
+                ],
+                if (result.observations.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  const Text('Observaciones y recomendaciones', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  ...result.observations.map((item) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: DenuPeColors.warning.withValues(alpha: 0.09),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(item.message, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(item.recommendation, style: Theme.of(context).textTheme.bodySmall),
+                    ]),
+                  )),
+                ],
+                if (suggestion != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: DenuPeColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: DenuPeColors.primary.withValues(alpha: 0.25)),
+                    ),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Row(children: [
+                        Icon(Icons.auto_awesome, color: DenuPeColors.primary),
+                        SizedBox(width: 8),
+                        Expanded(child: Text('Descripción sugerida a partir de la fotografía', style: TextStyle(fontWeight: FontWeight.w700))),
+                      ]),
+                      const SizedBox(height: 8),
+                      Text(suggestion),
+                      const SizedBox(height: 12),
+                      if (suggestion.length <= 500)
+                        FilledButton.icon(
+                          onPressed: () {
+                            Navigator.pop(sheetContext);
+                            _description.value = TextEditingValue(
+                              text: suggestion,
+                              selection: TextSelection.collapsed(offset: suggestion.length),
+                            );
+                            _descriptionFocus.requestFocus();
+                            _showMessage('Se actualizó la descripción. Revisa el texto antes de continuar.');
+                          },
+                          icon: const Icon(Icons.edit_note),
+                          label: const Text('Usar sugerencia para mejorar descripción'),
+                        )
+                      else
+                        const Text('La propuesta supera el límite de 500 caracteres. Puedes tomarla como referencia y editar tu descripción manualmente.'),
+                    ]),
+                  ),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text('No se generó una descripción basada en imágenes. Puedes conservar tu texto actual.', style: Theme.of(context).textTheme.bodySmall),
+                  ),
+                const SizedBox(height: 16),
+                OutlinedButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Volver a mi denuncia')),
+                const SizedBox(height: 6),
+                Text('La revisión es opcional. Tú decides qué recomendaciones aplicar y puedes continuar con el registro.', textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey.shade600)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _acceptAiSuggestion() {
     final suggestion = _suggestedCategoryId;
     if (suggestion == null) return;
     setState(() {
       _categoryId = suggestion;
       _suggestedCategoryId = null;
+      _reviewResult = null;
     });
     _showMessage('Categoría sugerida seleccionada');
   }
@@ -556,7 +785,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                         ))
                     .toList(),
                 onTap: () => _setStep(0),
-                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; }); },
+                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
                 validator: (v) => v == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 12),
@@ -565,7 +794,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: _suggestingAi ? null : _showAiLoadingDialog,
+                  onPressed: _suggestingAi || _reviewingAi ? null : _showAiLoadingDialog,
                   icon: const Icon(Icons.auto_awesome_outlined),
                   label: const Text('Sugerir categoría con IA'),
                   style: OutlinedButton.styleFrom(
@@ -694,8 +923,47 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                   ),
                 ],
               ),
+
+              const SizedBox(height: 20),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: DenuPeColors.warning.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: DenuPeColors.warning.withValues(alpha: 0.35)),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Row(children: [
+                    Icon(Icons.document_scanner_outlined, color: DenuPeColors.warning),
+                    SizedBox(width: 8),
+                    Expanded(child: Text('Revisión inteligente de denuncia', style: TextStyle(fontWeight: FontWeight.w700))),
+                  ]),
+                  const SizedBox(height: 6),
+                  Text('Comprueba la claridad de tu descripción, la categoría, la ubicación y las fotografías antes de continuar.', style: Theme.of(context).textTheme.bodySmall),
+                  const SizedBox(height: 12),
+                  SizedBox(width: double.infinity, child: FilledButton.icon(
+                    onPressed: _reviewingAi || _suggestingAi ? null : _reviewWithAi,
+                    icon: const Icon(Icons.auto_awesome),
+                    label: Text(_reviewResult == null ? 'Revisar denuncia con IA' : 'Volver a revisar denuncia'),
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
+                  )),
+                  if (_reviewResult != null) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      Icon(Icons.check_circle, color: DenuPeColors.success, size: 18),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text('Revisión completada · ' + (_reviewResult!.status == 'correcta' ? 'Sin observaciones importantes' : 'Hay recomendaciones disponibles'), style: Theme.of(context).textTheme.bodySmall)),
+                    ]),
+                    TextButton.icon(onPressed: () => _showAiReviewResult(_reviewResult!), icon: const Icon(Icons.visibility_outlined), label: const Text('Ver resultado de revisión')),
+                  ],
+                  const SizedBox(height: 4),
+                  Text('Opcional: puedes continuar aunque no realices la revisión o decidas no aplicar las sugerencias.', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey.shade700)),
+                ]),
+              ),
               const SizedBox(height: 16),
-              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); }); }, child: const Text('Cancelar'))), const SizedBox(width: 8), Expanded(child: FilledButton.icon(
+              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; }); }, child: const Text('Cancelar'))),
+ const SizedBox(width: 8), Expanded(child: FilledButton.icon(
                 onPressed: !_profileComplete ? null : _submit,
                 style: FilledButton.styleFrom(
                   padding: const EdgeInsets.symmetric(vertical: 16),
