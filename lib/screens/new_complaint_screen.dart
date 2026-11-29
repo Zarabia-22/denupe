@@ -414,13 +414,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => const AlertDialog(
-        content: Row(children: [
-          CircularProgressIndicator(),
-          SizedBox(width: 20),
-          Expanded(child: Text('Analizando tu denuncia...')),
-        ]),
-      ),
+      builder: (_) => const _AiReviewLoadingDialog(),
     );
 
     AiReviewResult? result;
@@ -1008,6 +1002,30 @@ class _AiSuggestionLoadingDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text('Analizando título y descripción'),
+            SizedBox(height: 16),
+            LinearProgressIndicator(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Mantiene la misma identidad visual que las sugerencias de categoría y entidad.
+class _AiReviewLoadingDialog extends StatelessWidget {
+  const _AiReviewLoadingDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    return const PopScope(
+      canPop: false,
+      child: AlertDialog(
+        title: Text('Revisión con IA'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Analizando tu denuncia...'),
             SizedBox(height: 16),
             LinearProgressIndicator(),
           ],
