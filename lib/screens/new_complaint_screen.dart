@@ -137,6 +137,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       final profile = await api.myProfile();
       if (!mounted) return;
       setState(() => _profile = profile);
+      _syncDataProgress();
     } catch (_) {
       // Se conserva la información actual y se permite reintentar después.
     }
