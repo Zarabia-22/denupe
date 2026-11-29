@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import '../config.dart';
 import '../models.dart';
 
@@ -106,6 +107,55 @@ class DenupeApi {
     final complaints=await myComplaints();for(final c in complaints){final d=await _request('GET','/denuncias/${c.id}/adjuntos');for(final row in List<Map<String,dynamic>>.from(d['data'] as List? ?? [])){if(row['storage_key']==key){final u=await _request('GET','/denuncias/${c.id}/adjuntos/${row['id']}/download-url');return u['download_url'].toString();}}}throw DenupeApiException('No se encontró la evidencia.');
   }
   Future<void> deleteComplaintMedia(ComplaintMedia media)async{await _request('DELETE','/denuncias/${media.complaintId}/adjuntos/${media.id}');}
+  Future<Map<String,dynamic>> aiReviewComplaint({
+    required String title,
+    required String description,
+    required String category,
+    String? location,
+    List<ComplaintAttachment> media = const [],
+  }) async {
+    Future<http.Response> sendReview() async {
+      final request = http.MultipartRequest(
+        'POST',
+        Uri.parse('4_base/api/v1/ia/revisar-denuncia'),
+      );
+      request.headers.addAll(_headers(true));
+      request.fields.addAll({
+        'titulo': title.trim(),
+        'descripcion': description.trim(),
+        'categoria': category.trim(),
+        if (location != null && location.trim().isNotEmpty)
+          'ubicacion': location.trim(),
+      });
+      final photos = media.where((item) => item.mediaType == 'image').take(4);
+      for (final photo in photos) {
+        request.files.add(http.MultipartFile.fromBytes(
+          'imagenes',
+          photo.bytes,
+          filename: photo.name,
+          contentType: MediaType.parse(photo.contentType),
+        ));
+      }
+      final streamed = await _client.send(request).timeout(
+        const Duration(seconds: 60),
+      );
+      return http.Response.fromStream(streamed);
+    }
+
+    var response = await sendReview();
+    if (response.statusCode == 401 && _refresh != null) {
+      if (await _refreshSession()) response = await sendReview();
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw _exception(response);
+    }
+    if (response.bodyBytes.isEmpty) return {};
+    final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+    return decoded is Map
+        ? Map<String, dynamic>.from(decoded)
+        : {'data': decoded};
+  }
+
   Future<Map<String,dynamic>> aiSuggestCategory({required String title,required String description}) async =>
       _request('POST','/ia/sugerir-categoria',body:{'titulo':title.trim(),'descripcion':description.trim()});
   Future<Map<String,dynamic>> aiAvailableEntities({required String category,required double latitude,required double longitude}) async =>
