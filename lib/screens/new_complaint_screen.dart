@@ -34,9 +34,20 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   final _descriptionFocus = FocusNode();
   final _addressFocus = FocusNode();
   int _activeStep = 0;
+  final Set<int> _completedSteps = <int>{};
 
   void _setStep(int step) {
     if (_activeStep != step && mounted) setState(() => _activeStep = step);
+  }
+
+  // El progreso se registra por interacción del usuario, no por el mero
+  // cambio de foco o por el resultado de un selector externo.
+  void _completeStep(int step) {
+    if (!mounted) return;
+    setState(() {
+      _completedSteps.add(step);
+      _activeStep = step;
+    });
   }
   String? _categoryId;
   String? _suggestedCategoryId;
@@ -61,9 +72,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     _title.addListener(_invalidateReview);
     _description.addListener(_invalidateReview);
     _address.addListener(_invalidateReview);
-    _titleFocus.addListener(() { if (_titleFocus.hasFocus) _setStep(0); });
-    _descriptionFocus.addListener(() { if (_descriptionFocus.hasFocus) _setStep(0); });
-    _addressFocus.addListener(() { if (_addressFocus.hasFocus) _setStep(1); });
+    _titleFocus.addListener(() { if (_titleFocus.hasFocus) _completeStep(0); });
+    _descriptionFocus.addListener(() { if (_descriptionFocus.hasFocus) _completeStep(0); });
+    _addressFocus.addListener(() { if (_addressFocus.hasFocus) _completeStep(1); });
   }
 
   @override
@@ -172,6 +183,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         _longitude = position.longitude;
         _reviewResult = null;
       });
+      _completeStep(1);
       _showMessage('Ubicación capturada');
     } catch (_) {
       _showMessage('No se pudo obtener la ubicación');
@@ -179,7 +191,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickImage() async {
-    _setStep(2);
+    // El paso Evidencia avanza al pulsar Foto, aunque luego se cancele
+    // el selector o no se adjunte ningún archivo.
+    _completeStep(2);
     final file = await _picker.pickImage(
       source: ImageSource.gallery,
       maxWidth: 2048,
@@ -189,7 +203,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   }
 
   Future<void> _pickVideo() async {
-    _setStep(2);
+    // El paso Evidencia avanza al pulsar Video, independientemente
+    // de que finalmente se seleccione un archivo.
+    _completeStep(2);
     final file = await _picker.pickVideo(source: ImageSource.gallery);
     await _addMedia(file, 'video');
   }
@@ -269,6 +285,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _longitude = null;
       _suggestedCategoryId = null;
       _reviewResult = null;
+      _activeStep = 0;
+      _completedSteps.clear();
     });
     _showMessage('Denuncia enviada. ¡Gracias por reportar!');
     widget.onCreated?.call();
@@ -734,7 +752,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
           elevation: 1,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: _ComplaintSteps(activeStep: _activeStep),
+            child: _ComplaintSteps(
+              activeStep: _activeStep,
+              completedSteps: _completedSteps,
+            ),
           ),
         ),
         Expanded(
@@ -778,8 +799,8 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                           child: Text(c.name),
                         ))
                     .toList(),
-                onTap: () => _setStep(0),
-                onChanged: (v) { _setStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
+                onTap: () => _completeStep(0),
+                onChanged: (v) { _completeStep(0); setState(() { _categoryId = v; _suggestedCategoryId = null; _reviewResult = null; }); },
                 validator: (v) => v == null ? 'Selecciona una categoría' : null,
               ),
               const SizedBox(height: 12),
@@ -867,7 +888,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
               const Text('Ubicación', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
               GestureDetector(
-                onTap: () => _setStep(1),
+                onTap: () => _completeStep(1),
                 child: LocationPreview(
                   latitude: _latitude,
                   longitude: _longitude,
@@ -962,7 +983,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                 ]),
               ),
               const SizedBox(height: 16),
-              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; }); }, child: const Text('Cancelar'))),
+              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; _activeStep = 0; _completedSteps.clear(); }); }, child: const Text('Cancelar'))),
  const SizedBox(width: 8), Expanded(child: FilledButton.icon(
                 onPressed: !_profileComplete ? null : _submit,
                 style: FilledButton.styleFrom(
@@ -1140,9 +1161,13 @@ String _mimeFromName(String filename, String mediaType) {
   return 'video/mp4';
 }
 class _ComplaintSteps extends StatelessWidget {
-  const _ComplaintSteps({required this.activeStep});
+  const _ComplaintSteps({
+    required this.activeStep,
+    required this.completedSteps,
+  });
 
   final int activeStep;
+  final Set<int> completedSteps;
 
   @override
   Widget build(BuildContext context) {
@@ -1163,23 +1188,29 @@ class _ComplaintSteps extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: index == activeStep
                         ? DenuPeColors.primary
-                        : DenuPeColors.surface,
+                        : completedSteps.contains(index)
+                            ? DenuPeColors.success
+                            : DenuPeColors.surface,
                     border: Border.all(
-                      color: index <= activeStep
+                      color: index == activeStep
                           ? DenuPeColors.primary
-                          : DenuPeColors.border,
+                          : completedSteps.contains(index)
+                              ? DenuPeColors.success
+                              : DenuPeColors.border,
                       width: 1.5,
                     ),
                   ),
-                  child: Text('${index + 1}',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: index == activeStep
-                          ? FontWeight.bold : FontWeight.normal,
-                      color: index == activeStep
-                          ? DenuPeColors.surface : DenuPeColors.text,
-                    ),
-                  ),
+                  child: completedSteps.contains(index)
+                      ? const Icon(Icons.check, size: 15, color: DenuPeColors.surface)
+                      : Text('${index + 1}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: index == activeStep
+                                ? FontWeight.bold : FontWeight.normal,
+                            color: index == activeStep
+                                ? DenuPeColors.surface : DenuPeColors.text,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: 6),
                 Text(steps[index],
@@ -1187,8 +1218,11 @@ class _ComplaintSteps extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 11,
                     color: index == activeStep
-                        ? DenuPeColors.primary : DenuPeColors.text,
-                    fontWeight: index == activeStep
+                        ? DenuPeColors.primary
+                        : completedSteps.contains(index)
+                            ? DenuPeColors.success
+                            : DenuPeColors.text,
+                    fontWeight: index == activeStep || completedSteps.contains(index)
                         ? FontWeight.w600 : FontWeight.normal,
                   ),
                 ),
@@ -1202,8 +1236,8 @@ class _ComplaintSteps extends StatelessWidget {
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   height: 2,
-                  color: index < activeStep
-                      ? DenuPeColors.primary
+                  color: completedSteps.contains(index)
+                      ? DenuPeColors.success
                       : DenuPeColors.border,
                 ),
               ),
