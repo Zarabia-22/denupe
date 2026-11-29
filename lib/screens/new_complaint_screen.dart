@@ -399,6 +399,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       item.bytes.length <= 3 * 1024 * 1024 &&
       const ['image/jpeg', 'image/png', 'image/webp'].contains(item.contentType)
     ).take(4).toList();
+    final addressSnapshot = _address.text.trim();
+    final latitudeSnapshot = _latitude;
+    final longitudeSnapshot = _longitude;
+    final photoSnapshot = photos.map((item) => item.name).join('|');
     final location = _address.text.trim().isNotEmpty
         ? _address.text.trim()
         : (_latitude != null && _longitude != null
@@ -441,8 +445,15 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     }
     if (!mounted) return;
     if (error != null) { _showMessage(error); return; }
+    final currentPhotoSnapshot = _media.where((item) =>
+      item.mediaType == 'image' &&
+      item.bytes.length <= 3 * 1024 * 1024 &&
+      const ['image/jpeg', 'image/png', 'image/webp'].contains(item.contentType)
+    ).take(4).map((item) => item.name).join('|');
     if (title != _title.text.trim() || description != _description.text.trim() ||
-        category.id != _categoryId) {
+        category.id != _categoryId || addressSnapshot != _address.text.trim() ||
+        latitudeSnapshot != _latitude || longitudeSnapshot != _longitude ||
+        photoSnapshot != currentPhotoSnapshot) {
       _showMessage('La denuncia cambió durante el análisis. Vuelve a ejecutar la revisión.');
       return;
     }
@@ -584,6 +595,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     setState(() {
       _categoryId = suggestion;
       _suggestedCategoryId = null;
+      _reviewResult = null;
     });
     _showMessage('Categoría sugerida seleccionada');
   }
