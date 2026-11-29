@@ -117,7 +117,7 @@ class DenupeApi {
     Future<http.Response> sendReview() async {
       final request = http.MultipartRequest(
         'POST',
-        Uri.parse('4_base/api/v1/ia/revisar-denuncia'),
+        Uri.parse('$_base/api/v1/ia/revisar-denuncia'),
       );
       request.headers.addAll(_headers(true));
       request.fields.addAll({
