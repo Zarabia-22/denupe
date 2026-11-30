@@ -275,6 +275,7 @@ const Map<String, String> statusLabels = {
   'en_revision': 'En revisión',
   'en_proceso': 'En proceso',
   'resuelta': 'Resuelta',
+  'cerrada': 'Cerrada',
   'rechazada': 'Rechazada',
   'archivada': 'Archivada',
 };

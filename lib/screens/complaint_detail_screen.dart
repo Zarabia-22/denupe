@@ -263,7 +263,8 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               ],
             ),
           ),
-          if (widget.showStatusUpdate) ...[
+          if (widget.showStatusUpdate &&
+              !{'cerrada', 'rechazada', 'archivada'}.contains(complaint.status)) ...[
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _openStatusDialog,
@@ -273,6 +274,16 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                 foregroundColor: DenuPeColors.primary,
                 backgroundColor: DenuPeColors.primary.withValues(alpha: 0.08),
                 padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _openCommentDialog,
+              icon: const Icon(Icons.comment_outlined),
+              label: const Text('Agregar comentario'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: DenuPeColors.primary,
+                padding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ],
@@ -595,6 +606,30 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     }
   }
 
+  Future<void> _openCommentDialog() async {
+    final comment = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CommentDialog(),
+    );
+    if (comment == null || comment.trim().isEmpty || !mounted) return;
+    try {
+      await api.addComplaintComment(
+        complaintId: widget.complaintId,
+        comment: comment,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Comentario registrado correctamente')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo registrar el comentario')),
+      );
+    }
+  }
+
   Future<void> _openStatusDialog() async {
     final complaint = _complaint;
     if (complaint == null) return;
@@ -713,6 +748,54 @@ class _ComplaintCodeCard extends StatelessWidget {
   }
 }
 
+class _CommentDialog extends StatefulWidget {
+  const _CommentDialog();
+
+  @override
+  State<_CommentDialog> createState() => _CommentDialogState();
+}
+
+class _CommentDialogState extends State<_CommentDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = _controller.text.trim().isNotEmpty;
+    return AlertDialog(
+      title: const Text('Agregar comentario'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 4,
+        maxLength: 2000,
+        decoration: const InputDecoration(
+          hintText: 'Escribe una observación sobre la atención de la denuncia',
+          border: OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: valid
+              ? () => Navigator.pop(context, _controller.text.trim())
+              : null,
+          child: const Text('Guardar comentario'),
+        ),
+      ],
+    );
+  }
+}
+
 class _StatusDialog extends StatefulWidget {
   const _StatusDialog({required this.currentStatus});
 
@@ -734,8 +817,15 @@ class _StatusDialogState extends State<_StatusDialog> {
 
   @override
   Widget build(BuildContext context) {
+    const transitions = <String, Set<String>>{
+      'recibida': {'en_revision', 'rechazada', 'archivada'},
+      'en_revision': {'en_proceso', 'rechazada', 'archivada'},
+      'en_proceso': {'resuelta', 'rechazada', 'archivada'},
+      'resuelta': {'cerrada'},
+    };
+    final allowed = transitions[widget.currentStatus] ?? const <String>{};
     final options = statusLabels.entries
-        .where((e) => e.key != widget.currentStatus)
+        .where((entry) => allowed.contains(entry.key))
         .toList();
     return AlertDialog(
       title: const Text('Actualizar estado'),
@@ -863,7 +953,12 @@ class _MediaTileState extends State<_MediaTile> {
   @override
   void initState() {
     super.initState();
-    _loadSignedUrl();
+    final existingUrl = widget.media.url.trim();
+    if (existingUrl.isNotEmpty) {
+      _url = existingUrl;
+    } else {
+      _loadSignedUrl();
+    }
   }
 
   Future<void> _loadSignedUrl() async {
@@ -1152,6 +1247,9 @@ class _HistoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _statusColor(entry.status);
+    final note = entry.note ?? '';
+    final isComment = note.startsWith('[COMENTARIO] ');
+    final visibleNote = isComment ? note.substring('[COMENTARIO] '.length) : note;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1195,17 +1293,17 @@ class _HistoryTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    statusLabel(entry.status),
+                    isComment ? 'Comentario del trabajador' : statusLabel(entry.status),
                     style: TextStyle(
                       color: color,
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  if (entry.note != null && entry.note!.isNotEmpty) ...[
+                  if (visibleNote.isNotEmpty) ...[
                     const SizedBox(height: 5),
                     Text(
-                      entry.note!,
+                      visibleNote,
                       style: const TextStyle(
                         color: DenuPeColors.text,
                         fontSize: 13,
@@ -1246,6 +1344,8 @@ Color _statusColor(String status) {
       return DenuPeColors.warning;
     case 'resuelta':
       return DenuPeColors.success;
+    case 'cerrada':
+      return DenuPeColors.primaryDark;
     case 'rechazada':
       return DenuPeColors.error;
     case 'archivada':
@@ -1265,6 +1365,8 @@ IconData _statusIcon(String status) {
       return Icons.build_circle_outlined;
     case 'resuelta':
       return Icons.check_circle_outline;
+    case 'cerrada':
+      return Icons.lock_outline;
     case 'rechazada':
       return Icons.cancel_outlined;
     case 'archivada':
