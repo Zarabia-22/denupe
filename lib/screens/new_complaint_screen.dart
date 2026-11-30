@@ -296,7 +296,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _activeStep = 3;
       _completedSteps.add(3);
     });
-    final submitted = await Navigator.of(context).push<bool>(
+    final submitted = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => ComplaintConfirmationScreen(
           categoryId: categoryId,
@@ -311,7 +311,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         ),
       ),
     );
-    if (submitted != true || !mounted) return;
+    if (submitted == null || !mounted) return;
     bumpNotificationsTick();
     _media.clear();
     _title.clear();
@@ -325,7 +325,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _suggestedCategoryId = null;
       _reviewResult = null;
     });
-    _showMessage('Denuncia enviada. ¡Gracias por reportar!');
+    _showMessage(submitted == 'pending'
+        ? 'Denuncia guardada en este dispositivo. Se enviará automáticamente cuando recuperes la conexión.'
+        : 'Denuncia enviada. ¡Gracias por reportar!');
     widget.onCreated?.call();
   }
 
