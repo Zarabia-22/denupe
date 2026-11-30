@@ -125,21 +125,81 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
       child: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Row(
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF2457A7), Color(0xFF0F766E)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF2457A7).withValues(alpha: 0.20),
+                    blurRadius: 16,
+                    offset: const Offset(0, 7),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.account_balance,
-                      size: 20, color: Theme.of(context).colorScheme.primary),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Denuncias de $_entidad',
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.18),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: const Icon(Icons.assignment_turned_in_outlined,
+                            color: Colors.white, size: 25),
                       ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Panel del trabajador',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Actualizar bandeja',
+                        onPressed: _load,
+                        color: Colors.white,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Bandeja de denuncias: $_entidad',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _PanelHeaderPill(
+                        icon: Icons.inbox_outlined,
+                        label: '${_complaints.length} denuncias',
+                      ),
+                      const _PanelHeaderPill(
+                        icon: Icons.sync_rounded,
+                        label: 'Actualización automática',
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -176,6 +236,37 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
   }
 }
 
+class _PanelHeaderPill extends StatelessWidget {
+  const _PanelHeaderPill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.16),
+        borderRadius: BorderRadius.circular(30),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 15),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+          )),
+        ],
+      ),
+    );
+  }
+}
+
 class _PanelComplaintCard extends StatelessWidget {
   const _PanelComplaintCard({
     required this.complaint,
@@ -192,7 +283,14 @@ class _PanelComplaintCard extends StatelessWidget {
     final date = complaint.createdAt;
     final dateText = '${date.day}/${date.month}/${date.year}';
     return Card(
+      color: const Color(0xFFF7F9FC),
+      elevation: 1.5,
+      shadowColor: const Color(0xFF2457A7).withValues(alpha: 0.10),
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFE2EAF4)),
+      ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
