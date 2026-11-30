@@ -13,7 +13,7 @@ class DenupeApiException implements Exception {
   final String message; final int? statusCode; final String? code;
   @override String toString()=>message;
 }
-class DenupeUser { const DenupeUser({required this.id,required this.email}); final String id,email; }
+class DenupeUser { const DenupeUser({required this.id,required this.email,this.emailVerified=false}); final String id,email; final bool emailVerified; }
 class SignUpResult { const SignUpResult({required this.requireEmailVerification}); final bool requireEmailVerification; }
 
 class DenupeApi {
@@ -57,7 +57,7 @@ class DenupeApi {
       return payload is Map?payload['sub']?.toString():null;
     }catch(_){return null;}
   }
-  void _setUser(Map<String,dynamic> d){final u=d['user']??d;if(u is Map&&u['id']!=null&&u['email']!=null)_user=DenupeUser(id:u['id'].toString(),email:u['email'].toString());}
+  void _setUser(Map<String,dynamic> d){final u=d['user']??d;if(u is Map&&u['id']!=null&&u['email']!=null)_user=DenupeUser(id:u['id'].toString(),email:u['email'].toString(),emailVerified:u['email_verified']==true);}
   Future<void> _save(Map<String,dynamic>d,{bool? persist})async{
     final a=d['access_token']?.toString(),r=d['refresh_token']?.toString();
     if(a==null||a.isEmpty)throw DenupeApiException('El servidor no devolvió un token.');
@@ -135,6 +135,29 @@ class DenupeApi {
     final profile=Profile.fromJson(p);
     await OfflineStore.instance.cacheProfile(profile.id,profile);
   }
+  Future<void> uploadProfileAvatar({required Uint8List bytes,required String filename,required String contentType}) async {
+    final upload = await _request('POST','/auth/me/avatar/upload-url',body:{
+      'filename':filename,'mime_type':contentType,'size_bytes':bytes.length,
+    });
+    final response = await _client.put(
+      Uri.parse(upload['upload_url'].toString()),
+      headers:Map<String,String>.from(upload['headers'] as Map),
+      body:bytes,
+    ).timeout(const Duration(seconds:60));
+    if(response.statusCode<200||response.statusCode>=300){
+      throw DenupeApiException('No se pudo subir la foto de perfil.',statusCode:response.statusCode);
+    }
+    await _request('POST','/auth/me/avatar/confirm',body:{'storage_key':upload['storage_key']});
+  }
+  Future<String?> profileAvatarUrl() async {
+    final data=await _request('GET','/auth/me/avatar');
+    final url=data['avatar_url']?.toString();
+    return url==null||url.isEmpty?null:url;
+  }
+  Future<void> deleteProfileAvatar() async {
+    await _request('DELETE','/auth/me/avatar');
+  }
+
   Future<List<Category>> categories()async{
     final cached=OfflineStore.instance.cachedCategories();
     if(!await isOnline())return cached;
