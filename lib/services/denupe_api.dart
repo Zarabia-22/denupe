@@ -229,7 +229,18 @@ class DenupeApi {
   Future<Map<String,dynamic>> aiSuggestEntity(Map<String,dynamic> payload) async =>
       _request('POST','/ia/sugerir-entidad',body:payload);
 
-  Future<List<AppNotification>> notifications()async{final d=await _request('GET','/notificaciones');return (d['data'] as List? ?? []).map((x)=>AppNotification.fromJson(Map<String,dynamic>.from(x))).toList();}
+  Future<List<AppNotification>> notifications()async{
+    final userId=_user?.id;
+    try{
+      final d=await _request('GET','/notificaciones');
+      final rows=(d['data'] as List? ?? []).map((x)=>AppNotification.fromJson(Map<String,dynamic>.from(x))).toList();
+      if(userId!=null)await OfflineStore.instance.cacheNotifications(userId,rows);
+      return rows;
+    }catch(_){
+      if(userId!=null)return OfflineStore.instance.cachedNotifications(userId);
+      rethrow;
+    }
+  }
   Future<void> markNotificationRead(String id) async { await _request('PATCH','/notificaciones/$id/leida'); }
   Future<void> markAllNotificationsRead()async{for(final n in (await notifications()).where((x)=>!x.isRead)){await markNotificationRead(n.id);}}
   Future<int> unreadNotificationsCount()async=>(await notifications()).where((x)=>!x.isRead).length;
