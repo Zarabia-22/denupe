@@ -36,8 +36,7 @@ class OfflineSyncService {
     if (!api.isAuthenticated || api.currentUser == null) {
       return const OfflineSyncResult(failed: 1);
     }
-    try {
-      if (!await api.isOnline(force: true)) {
+    if (!await api.isOnline(force: true)) {
         return const OfflineSyncResult(offline: true);
       }
       final userId = api.currentUser!.id;
@@ -93,8 +92,7 @@ class OfflineSyncService {
           failed++;
         }
       }
-      return OfflineSyncResult(sent: sent, failed: failed);
-    } 
+    return OfflineSyncResult(sent: sent, failed: failed);
   }
 
   String _friendlyError(Object error) {
