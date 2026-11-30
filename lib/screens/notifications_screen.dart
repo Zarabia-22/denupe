@@ -4,6 +4,7 @@ import '../theme/denupe_colors.dart';
 
 import '../models.dart';
 import '../services/app_scope.dart';
+import '../services/offline_store.dart';
 import 'complaint_detail_screen.dart';
 
 class NotificacionesScreen extends StatefulWidget {
@@ -37,9 +38,19 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
 
   Future<void> _load({bool showSpinner = true}) async {
     if (showSpinner && mounted) setState(() => _loading = true);
+    final userId = api.currentUser?.id;
+    final localItems = userId == null
+        ? <AppNotification>[]
+        : OfflineStore.instance.localNotifications(userId);
     try {
-      final items = await api.notifications();
+      final remoteItems = await api.notifications();
       if (!mounted) return;
+      final merged = <String, AppNotification>{
+        for (final item in remoteItems) item.id: item,
+        for (final item in localItems) item.id: item,
+      };
+      final items = merged.values.toList()
+        ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       setState(() {
         _items = items;
         _loading = false;
@@ -48,8 +59,10 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _items = localItems;
         _loading = false;
-        _error = e.toString();
+        // Si hay avisos locales, se muestran aunque el servidor no responda.
+        _error = localItems.isEmpty ? e.toString() : null;
       });
     }
   }
@@ -63,11 +76,16 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
         ),
       );
     }
-    if (!notification.isRead && await api.isOnline(force: true)) {
-      try {
-        await api.markNotificationRead(notification.id);
+    if (!notification.isRead) {
+      if (notification.id.startsWith('offline-')) {
+        await OfflineStore.instance.markLocalNotificationRead(notification.id);
         bumpNotificationsTick();
-      } catch (_) {}
+      } else if (await api.isOnline(force: true)) {
+        try {
+          await api.markNotificationRead(notification.id);
+          bumpNotificationsTick();
+        } catch (_) {}
+      }
     }
   }
 
