@@ -254,8 +254,28 @@ class OfflineStore {
     row['media'] = media;
   });
 
-  Future<void> markSynced(String id, String remoteId) async {
+  Future<void> markSynced(String id, Complaint remoteComplaint) async {
     await initialize();
+    final cache = _cache;
+    final complaintKey = 'complaints:${remoteComplaint.userId}';
+    final cached = List<Map<String, dynamic>>.from(
+      (cache[complaintKey] as List? ?? const [])
+          .map((row) => Map<String, dynamic>.from(row as Map)),
+    );
+    cached.removeWhere((row) => row['id'] == remoteComplaint.id);
+    cached.insert(0, _complaintToJson(remoteComplaint));
+    cache[complaintKey] = cached;
+    cache['history:${remoteComplaint.id}'] = [
+      {
+        'id': '${remoteComplaint.id}-received',
+        'complaint_id': remoteComplaint.id,
+        'status': remoteComplaint.status,
+        'note': 'Denuncia registrada',
+        'created_at': remoteComplaint.createdAt.toIso8601String(),
+      },
+    ];
+    _state['cache'] = cache;
+
     final rows = List<Map<String, dynamic>>.from(
       (_state['pending'] as List? ?? const []).map((x) => Map<String, dynamic>.from(x as Map)),
     );
@@ -263,6 +283,7 @@ class OfflineStore {
     rows.removeWhere((row) => row['id'] == id);
     _state['pending'] = rows;
     await _persist();
+
     if (removed.isNotEmpty) {
       for (final item in (removed.first['media'] as List? ?? const [])) {
         final path = (item as Map)['path']?.toString();
