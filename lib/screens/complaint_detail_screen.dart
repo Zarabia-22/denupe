@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/denupe_colors.dart';
+import '../widgets/location_preview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
@@ -343,6 +344,15 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                           complaint.longitude!.toStringAsFixed(6),
                       icon: Icons.my_location_outlined,
                     ),
+                  if (complaint.latitude != null &&
+                      complaint.longitude != null) ...[
+                    const SizedBox(height: 12),
+                    LocationPreview(
+                      height: 190,
+                      latitude: complaint.latitude,
+                      longitude: complaint.longitude,
+                    ),
+                  ],
                 ],
               ),
             ),
