@@ -63,7 +63,7 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
         ),
       );
     }
-    if (!notification.isRead) {
+    if (!notification.isRead && await api.isOnline(force: true)) {
       try {
         await api.markNotificationRead(notification.id);
         bumpNotificationsTick();
@@ -72,6 +72,13 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
   }
 
   Future<void> _markAllRead() async {
+    if (!await api.isOnline(force: true)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Necesitas conexión para actualizar las notificaciones.')),
+      );
+      return;
+    }
     try {
       await api.markAllNotificationsRead();
       bumpNotificationsTick();
