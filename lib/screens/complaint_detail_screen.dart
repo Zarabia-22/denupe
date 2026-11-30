@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/denupe_colors.dart';
+import '../widgets/location_preview.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models.dart';
 import '../services/app_scope.dart';
 import '../services/complaint_realtime.dart';
+import '../services/offline_store.dart';
+import '../services/offline_sync_service.dart';
+import 'pending_complaint_edit_screen.dart';
 
 class ComplaintDetailScreen extends StatefulWidget {
   const ComplaintDetailScreen({
@@ -29,6 +33,8 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   List<Authority> _autoridades = [];
   bool _loading = true;
   String? _error;
+  Map<String, dynamic>? _pendingRow;
+  bool _retryingSync = false;
 
   @override
   void initState() {
@@ -63,6 +69,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     try {
       final complaint = await api.complaintById(widget.complaintId);
       if (complaint == null) throw StateError('Denuncia no encontrada');
+      final pending = OfflineStore.instance.pendingById(widget.complaintId);
       final online = await api.isOnline();
       final results = await Future.wait([
         api.complaintHistory(widget.complaintId),
@@ -74,6 +81,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
       if (!mounted) return;
       setState(() {
         _complaint = complaint;
+        _pendingRow = pending;
         _history = results[0] as List<StatusHistory>;
         _media = results[1] as List<ComplaintMedia>;
         _autoridades = results[2] as List<Authority>;
@@ -179,6 +187,10 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           _ComplaintCodeCard(code: shortId),
+          if (_pendingRow != null) ...[
+            const SizedBox(height: 12),
+            _buildPendingRecoveryCard(),
+          ],
           const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(18),
@@ -332,6 +344,15 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                           complaint.longitude!.toStringAsFixed(6),
                       icon: Icons.my_location_outlined,
                     ),
+                  if (complaint.latitude != null &&
+                      complaint.longitude != null) ...[
+                    const SizedBox(height: 12),
+                    LocationPreview(
+                      height: 190,
+                      latitude: complaint.latitude,
+                      longitude: complaint.longitude,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -413,6 +434,92 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         ],
       ),
     );
+  }
+
+
+  Widget _buildPendingRecoveryCard() {
+    final error = _pendingRow?['last_error']?.toString();
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: DenuPeColors.warning.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DenuPeColors.warning.withValues(alpha: .42)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.cloud_upload_outlined, color: DenuPeColors.warningText),
+            SizedBox(width: 8),
+            Expanded(child: Text('Denuncia guardada en este dispositivo',
+              style: TextStyle(fontWeight: FontWeight.w800, color: DenuPeColors.warningText))),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+            error == null || error.isEmpty
+                ? 'Todavía no se ha confirmado su recepción en el servidor.'
+                : 'Último intento: $error',
+            style: const TextStyle(fontSize: 12, height: 1.4, color: DenuPeColors.text),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: _retryingSync ? null : _retryPendingSync,
+              icon: _retryingSync
+                  ? const SizedBox(width: 17, height: 17, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.sync),
+              label: Text(_retryingSync ? 'Enviando denuncia...' : 'Reintentar envío'),
+              style: FilledButton.styleFrom(backgroundColor: DenuPeColors.primary),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _retryingSync ? null : _editPendingComplaint,
+              icon: const Icon(Icons.edit_outlined),
+              label: const Text('Editar denuncia'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _retryPendingSync() async {
+    if (_retryingSync) return;
+    setState(() => _retryingSync = true);
+    final result = await OfflineSyncService.instance.synchronizeOnEntry(
+      complaintId: widget.complaintId,
+    );
+    if (!mounted) return;
+    setState(() => _retryingSync = false);
+    await _load();
+    if (!mounted) return;
+    final message = result.sent > 0
+        ? 'La denuncia fue enviada correctamente.'
+        : result.offline
+            ? 'No se puede contactar con el servidor. Comprueba tu conexión.'
+            : 'No se pudo enviar. Revisa el motivo indicado y corrige los datos si es necesario.';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    if (result.sent > 0) bumpNotificationsTick();
+  }
+
+  Future<void> _editPendingComplaint() async {
+    final row = _pendingRow;
+    if (row == null) return;
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => PendingComplaintEditScreen(pending: row)),
+    );
+    if (saved == true && mounted) {
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cambios guardados localmente. Ahora puedes reintentar el envío.')),
+      );
+    }
   }
 
   String _categoryLabel(String? id) => categoryNameFromCache(id);
