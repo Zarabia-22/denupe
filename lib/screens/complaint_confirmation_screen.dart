@@ -785,7 +785,11 @@ class _ComplaintConfirmationScreenState
             const SizedBox(height: 12),
             const Text('Ubicación', style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            LocationPreview(height: 112),
+            LocationPreview(
+              height: 190,
+              latitude: widget.latitude,
+              longitude: widget.longitude,
+            ),
             if (widget.latitude != null && widget.longitude != null)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
