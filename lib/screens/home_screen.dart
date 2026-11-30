@@ -80,6 +80,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _onNotificationsTick() {
     if (!mounted) return;
     setState(() => _notificationsTick = notificationsTick.value);
+    _refreshPendingCount();
+  }
+
+  Future<void> _refreshPendingCount() async {
+    final userId = api.currentUser?.id;
+    final count = userId == null ? 0 : OfflineStore.instance.pendingFor(userId).length;
+    if (mounted) setState(() => _pendingCount = count);
   }
 
   @override
