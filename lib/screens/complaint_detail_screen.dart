@@ -504,7 +504,7 @@ class _ComplaintCodeCard extends StatelessWidget {
   final String code;
 
   Future<void> _copyCode(BuildContext context) async {
-    await Clipboard.setData(ClipboardData(text: code));
+    await Clipboard.setData(ClipboardData(text: '#${code.toUpperCase()}'));
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Código copiado al portapapeles')),
@@ -550,7 +550,7 @@ class _ComplaintCodeCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 SelectableText(
-                  code.toUpperCase(),
+                  '#${code.toUpperCase()}',
                   style: const TextStyle(
                     color: DenuPeColors.warningText,
                     fontSize: 23,
