@@ -818,8 +818,8 @@ class _StatusDialogState extends State<_StatusDialog> {
   @override
   Widget build(BuildContext context) {
     const transitions = <String, Set<String>>{
-      'recibida': {'en_revision', 'rechazada', 'archivada'},
-      'en_revision': {'en_proceso', 'rechazada', 'archivada'},
+      'recibida': {'en_revision', 'en_proceso', 'resuelta', 'rechazada', 'archivada'},
+      'en_revision': {'en_proceso', 'resuelta', 'rechazada', 'archivada'},
       'en_proceso': {'resuelta', 'rechazada', 'archivada'},
       'resuelta': {'cerrada'},
     };
@@ -829,29 +829,39 @@ class _StatusDialogState extends State<_StatusDialog> {
         .toList();
     return AlertDialog(
       title: const Text('Actualizar estado'),
-      content: SingleChildScrollView(
+      content: SizedBox(
+        width: 420,
+        height: 196,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: MainAxisSize.max,
           children: [
             DropdownButtonFormField<String>(
               initialValue: _status,
+              isExpanded: true,
               decoration: const InputDecoration(labelText: 'Nuevo estado'),
               items: options
                   .map((e) => DropdownMenuItem(
                         value: e.key,
-                        child: Text(e.value),
+                        child: Text(e.value, overflow: TextOverflow.ellipsis),
                       ))
                   .toList(),
               onChanged: (value) => setState(() => _status = value),
             ),
             const SizedBox(height: 12),
-            TextFormField(
-              controller: _noteController,
-              decoration: const InputDecoration(
-                labelText: 'Nota (opcional)',
-                hintText: 'Comentario para el ciudadano',
+            Expanded(
+              child: TextFormField(
+                controller: _noteController,
+                expands: true,
+                minLines: null,
+                maxLines: null,
+                textAlignVertical: TextAlignVertical.top,
+                decoration: const InputDecoration(
+                  labelText: 'Nota (opcional)',
+                  hintText: 'Comentario para el ciudadano',
+                  alignLabelWithHint: true,
+                  border: OutlineInputBorder(),
+                ),
               ),
-              maxLines: 3,
             ),
           ],
         ),

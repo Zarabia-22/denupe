@@ -82,7 +82,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _isStaff = profile.isFuncionario;
-        if (!_isStaff && _index > 3) _index = 1;
+        // El trabajador entra directamente a su panel y no tiene bandeja personal.
+        _index = _isStaff ? 0 : 1;
       });
     } catch (_) {
       // Sin rol conocido: no se muestra el panel.
@@ -175,17 +176,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           Expanded(
             child: IndexedStack(
               index: _index,
-              children: [
-          if (!_isStaff)
-            NuevaDenunciaScreen(onCreated: () => setState(() => _index = 1)),
-          const MisDenunciasScreen(),
-          if (_isStaff) const PanelMunicipalScreen(),
-          NotificacionesScreen(tick: _notificationsTick),
-          ProfileScreen(
-            onSignOut: _signOut,
-            onOpenNotifications: () => setState(() => _index = 2),
-          ),
-              ],
+              children: _isStaff
+                  ? [
+                      const PanelMunicipalScreen(),
+                      NotificacionesScreen(tick: _notificationsTick, isStaff: true),
+                      ProfileScreen(
+                        onSignOut: _signOut,
+                        onOpenNotifications: () => setState(() => _index = 1),
+                      ),
+                    ]
+                  : [
+                      NuevaDenunciaScreen(onCreated: () => setState(() => _index = 1)),
+                      const MisDenunciasScreen(),
+                      NotificacionesScreen(tick: _notificationsTick, isStaff: false),
+                      ProfileScreen(
+                        onSignOut: _signOut,
+                        onOpenNotifications: () => setState(() => _index = 2),
+                      ),
+                    ],
             ),
           ),
         ],
@@ -196,35 +204,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         indicatorColor: const Color(0xFFE3F2FD),
         selectedIndex: _index,
         onDestinationSelected: (value) => setState(() => _index = value),
-        destinations: [
-          if (!_isStaff)
-            const NavigationDestination(
-              icon: Icon(Icons.add_circle_outline),
-              selectedIcon: Icon(Icons.add_circle),
-              label: 'Nueva',
-            ),
-          const NavigationDestination(
-            icon: Icon(Icons.list_alt_outlined),
-            selectedIcon: Icon(Icons.list_alt),
-            label: 'Mis denuncias',
-          ),
-          if (_isStaff)
-            const NavigationDestination(
-              icon: Icon(Icons.badge_outlined),
-              selectedIcon: Icon(Icons.badge),
-              label: 'Panel',
-            ),
-          const NavigationDestination(
-            icon: Icon(Icons.notifications_outlined),
-            selectedIcon: Icon(Icons.notifications),
-            label: 'Notificaciones',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Perfil',
-          ),
-        ],
+        destinations: _isStaff
+            ? const [
+                NavigationDestination(
+                  icon: Icon(Icons.dashboard_outlined),
+                  selectedIcon: Icon(Icons.dashboard),
+                  label: 'Panel',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.notifications_outlined),
+                  selectedIcon: Icon(Icons.notifications),
+                  label: 'Notificaciones',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Perfil',
+                ),
+              ]
+            : const [
+                NavigationDestination(
+                  icon: Icon(Icons.add_circle_outline),
+                  selectedIcon: Icon(Icons.add_circle),
+                  label: 'Nueva',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.list_alt_outlined),
+                  selectedIcon: Icon(Icons.list_alt),
+                  label: 'Mis denuncias',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.notifications_outlined),
+                  selectedIcon: Icon(Icons.notifications),
+                  label: 'Notificaciones',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.person_outline),
+                  selectedIcon: Icon(Icons.person),
+                  label: 'Perfil',
+                ),
+              ],
       ),
     );
   }
