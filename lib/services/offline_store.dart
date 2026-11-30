@@ -218,6 +218,21 @@ class OfflineStore {
     await _persist();
   }
 
+  Future<void> markLocalNotificationRead(String notificationId) async {
+    await initialize();
+    final cache = _cache;
+    final rows = List<Map<String, dynamic>>.from(
+      (cache['local_notifications'] as List? ?? const [])
+          .map((item) => Map<String, dynamic>.from(item as Map)),
+    );
+    final index = rows.indexWhere((item) => item['id'] == notificationId);
+    if (index < 0) return;
+    rows[index]['is_read'] = true;
+    cache['local_notifications'] = rows;
+    _state['cache'] = cache;
+    await _persist();
+  }
+
   List<AppNotification> localNotifications(String userId) {
     final rows = _cache['local_notifications'] as List? ?? const [];
     return rows
