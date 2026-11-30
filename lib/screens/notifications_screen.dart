@@ -10,10 +10,15 @@ import '../services/offline_store.dart';
 import 'complaint_detail_screen.dart';
 
 class NotificacionesScreen extends StatefulWidget {
-  const NotificacionesScreen({super.key, this.tick = 0});
+  const NotificacionesScreen({
+    super.key,
+    this.tick = 0,
+    this.isStaff = false,
+  });
 
   /// Contador global que se incrementa cuando cambian las notificaciones.
   final int tick;
+  final bool isStaff;
 
   @override
   State<NotificacionesScreen> createState() => _NotificacionesScreenState();
@@ -31,9 +36,11 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
     _load();
     // El trabajador recibe nuevas denuncias en su bandeja de notificaciones
     // aunque permanezca en otra pestaña del IndexedStack.
-    _refreshTimer = Timer.periodic(const Duration(seconds: 25), (_) {
-      _load(showSpinner: false);
-    });
+    if (widget.isStaff) {
+      _refreshTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        _load(showSpinner: false);
+      });
+    }
   }
 
   @override
