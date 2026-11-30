@@ -186,6 +186,47 @@ class OfflineStore {
     return rows.map((row) => AppNotification.fromJson(Map<String, dynamic>.from(row as Map))).toList();
   }
 
+  /// Registra avisos locales persistentes para eventos del flujo offline.
+  /// El ID determinista evita duplicados si el mismo evento se procesa más de una vez.
+  Future<void> addLocalNotification({
+    required String id,
+    required String userId,
+    required String complaintId,
+    required String title,
+    required String body,
+    DateTime? createdAt,
+  }) async {
+    await initialize();
+    final cache = _cache;
+    final rows = List<Map<String, dynamic>>.from(
+      (cache['local_notifications'] as List? ?? const [])
+          .map((item) => Map<String, dynamic>.from(item as Map)),
+    );
+    rows.removeWhere((item) => item['id'] == id);
+    rows.add({
+      'id': id,
+      'user_id': userId,
+      'complaint_id': complaintId,
+      'title': title,
+      'body': body,
+      'is_read': false,
+      'created_at': (createdAt ?? DateTime.now()).toIso8601String(),
+    });
+    rows.sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
+    cache['local_notifications'] = rows;
+    _state['cache'] = cache;
+    await _persist();
+  }
+
+  List<AppNotification> localNotifications(String userId) {
+    final rows = _cache['local_notifications'] as List? ?? const [];
+    return rows
+        .map((item) => AppNotification.fromJson(Map<String, dynamic>.from(item as Map)))
+        .where((item) => item.userId == userId)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
   Future<void> savePendingComplaint({
     required Map<String, dynamic> complaint,
     required List<ComplaintAttachment> attachments,
