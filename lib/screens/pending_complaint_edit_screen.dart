@@ -147,7 +147,7 @@ class _PendingComplaintEditScreenState extends State<PendingComplaintEditScreen>
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
-              value: _categoryId,
+              value: _categories.any((item) => item.id == _categoryId) ? _categoryId : null,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Categoría'),
               items: _categories.map((item) => DropdownMenuItem(
