@@ -63,9 +63,12 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     try {
       final complaint = await api.complaintById(widget.complaintId);
       if (complaint == null) throw StateError('Denuncia no encontrada');
+      final online = await api.isOnline();
       final results = await Future.wait([
         api.complaintHistory(widget.complaintId),
-        api.complaintMedia(widget.complaintId).catchError((_) => <ComplaintMedia>[]),
+        online
+            ? api.complaintMedia(widget.complaintId).catchError((_) => <ComplaintMedia>[])
+            : Future.value(<ComplaintMedia>[]),
         authorities(),
       ]);
       if (!mounted) return;
