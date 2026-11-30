@@ -69,6 +69,7 @@ class Profile {
     this.dni,
     this.phone,
     this.district,
+    this.avatarStorageKey,
     required this.role,
     this.autoridadId,
     this.createdAt,
@@ -79,6 +80,7 @@ class Profile {
   final String? dni;
   final String? phone;
   final String? district;
+  final String? avatarStorageKey;
   final String role;
   final String? autoridadId;
   final DateTime? createdAt;
@@ -91,6 +93,7 @@ class Profile {
         dni: json['dni'] as String?,
         phone: json['phone'] as String?,
         district: json['district'] as String?,
+        avatarStorageKey: json['avatar_storage_key'] as String?,
         role: _str(json, 'role'),
         autoridadId: json['autoridad_id']?.toString(),
         createdAt:
