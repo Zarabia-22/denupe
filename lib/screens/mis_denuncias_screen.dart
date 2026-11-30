@@ -391,7 +391,7 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _statusColor(status);
-    final isInProgress = status == 'en_proceso';
+    final isInProgress = status == 'en_proceso' || status == 'pendiente_sincronizacion';
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
@@ -413,6 +413,8 @@ class _StatusChip extends StatelessWidget {
 
 Color _statusColor(String status) {
   switch (status) {
+    case 'pendiente_sincronizacion':
+      return DenuPeColors.warning;
     case 'en_revision':
       return DenuPeColors.primary;
     case 'en_proceso':
