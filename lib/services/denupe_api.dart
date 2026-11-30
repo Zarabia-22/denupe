@@ -293,7 +293,7 @@ class DenupeApi {
     var reachable = false;
     try {
       final response = await _client
-          .get(Uri.parse('$_base/health/config'))
+          .get(Uri.parse('$_base/health/database'))
           .timeout(const Duration(seconds: 5));
       reachable = response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {
