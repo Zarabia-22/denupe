@@ -31,7 +31,7 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
     _load();
     // Actualiza la bandeja para recibir nuevas denuncias mientras el panel está abierto.
     _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted && !_loading) _load();
+      if (mounted && !_loading) _load(showSpinner: false);
     });
   }
 
