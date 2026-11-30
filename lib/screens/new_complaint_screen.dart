@@ -198,6 +198,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         setState(() => _categoryId = list.first.id);
       }
       _syncDataProgress();
+      _syncLocationProgress();
     } catch (e) {
       if (!mounted) return;
       setState(() {
