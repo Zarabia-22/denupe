@@ -57,7 +57,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (online) {
       final result = await OfflineSyncService.instance.synchronizeOnEntry();
       if (!mounted) return;
-      if (result.sent > 0) bumpNotificationsTick();
+      if (result.sent > 0) {
+        bumpNotificationsTick();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result.sent == 1
+                ? 'Tu denuncia se sincronizó correctamente.'
+                : 'Se sincronizaron ${result.sent} denuncias correctamente.'),
+          ),
+        );
+      }
     }
     final userId = api.currentUser?.id;
     final pending = userId == null ? 0 : OfflineStore.instance.pendingFor(userId).length;
