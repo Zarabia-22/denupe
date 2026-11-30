@@ -341,6 +341,7 @@ class _ComplaintThumbnailState extends State<_ComplaintThumbnail> {
 
   Future<String?> _loadImage() async {
     try {
+      if (!await api.isOnline()) return null;
       final media = await api.complaintMedia(widget.complaintId);
       for (final item in media) {
         if (item.isImage) {
