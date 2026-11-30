@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -20,17 +22,23 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
   String _entidad = '';
   bool _loading = true;
   String? _error;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     notificationsTick.addListener(_onTick);
     _load();
+    // Actualiza la bandeja para recibir nuevas denuncias mientras el panel está abierto.
+    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && !_loading) _load();
+    });
   }
 
   @override
   void dispose() {
     notificationsTick.removeListener(_onTick);
+    _refreshTimer?.cancel();
     for (final id in _subscribed) {
       realtime.unsubscribeComplaint(id);
     }
@@ -71,7 +79,9 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
         _complaints = results[0] as List<Complaint>;
         _cats = results[1] as List<Category>;
         _autoridades = results[2] as List<Authority>;
-        _entidad = authorityNameOf(_autoridades, profile.autoridadId);
+        _entidad = profile.autoridadId == null
+            ? 'todas las entidades'
+            : authorityNameOf(_autoridades, profile.autoridadId);
         _loading = false;
       });
       _subscribeTo(_complaints);
@@ -285,6 +295,7 @@ Color _statusColor(String status) {
     case 'rechazada':
       return const Color(0xFFC62828);
     case 'archivada':
+    case 'cerrada':
       return Colors.grey;
     default: // recibida
       return Colors.blueGrey;

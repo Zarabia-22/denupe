@@ -181,8 +181,20 @@ class DenupeApi {
     }
     List<Complaint> remote=[];
     try{
-      final d=await _request('GET','/denuncias');
-      remote=(d['data'] as List? ?? []).map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x))).toList();
+      const pageSize=100;
+      var offset=0;
+      while(true){
+        final d=await _request('GET','/denuncias',query:{
+          'offset':'$offset',
+          'limit':'$pageSize',
+        });
+        final page=(d['data'] as List? ?? [])
+            .map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x)))
+            .toList();
+        remote.addAll(page);
+        if(page.length<pageSize)break;
+        offset+=page.length;
+      }
       if(userId!=null)await OfflineStore.instance.cacheComplaints(userId,remote);
     }catch(_){
       if(userId==null)rethrow;
@@ -210,6 +222,9 @@ class DenupeApi {
     catch(_){final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);if(cached!=null)return cached;rethrow;}
   }
   Future<void> updateComplaintStatus({required String complaintId,required String newStatus,String? note}) async { await _request('PATCH','/denuncias/$complaintId/estado',body:{'status':newStatus,'note':note}); }
+  Future<void> addComplaintComment({required String complaintId,required String comment}) async {
+    await _request('POST','/denuncias/$complaintId/comentarios',body:{'comment':comment.trim()});
+  }
   Future<List<StatusHistory>> complaintHistory(String id)async{
     if(_user!=null&&!await isOnline())return OfflineStore.instance.cachedHistory(id);
     try{final d=await _request('GET','/denuncias/$id/historial');final rows=(d['data'] as List? ?? []).map((x)=>StatusHistory.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheHistory(id,rows);return rows;}
