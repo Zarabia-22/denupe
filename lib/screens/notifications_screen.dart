@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../theme/denupe_colors.dart';
@@ -8,10 +10,15 @@ import '../services/offline_store.dart';
 import 'complaint_detail_screen.dart';
 
 class NotificacionesScreen extends StatefulWidget {
-  const NotificacionesScreen({super.key, this.tick = 0});
+  const NotificacionesScreen({
+    super.key,
+    this.tick = 0,
+    this.isStaff = false,
+  });
 
   /// Contador global que se incrementa cuando cambian las notificaciones.
   final int tick;
+  final bool isStaff;
 
   @override
   State<NotificacionesScreen> createState() => _NotificacionesScreenState();
@@ -21,11 +28,25 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
   List<AppNotification> _items = [];
   bool _loading = true;
   String? _error;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    // El trabajador recibe nuevas denuncias en su bandeja de notificaciones
+    // aunque permanezca en otra pestaña del IndexedStack.
+    if (widget.isStaff) {
+      _refreshTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        _load(showSpinner: false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -206,15 +227,19 @@ class _NotificationCard extends StatelessWidget {
     final text = '${notification.title} ${notification.body ?? ''}'.toLowerCase();
     final rejected = text.contains('rechaz') || text.contains('error');
     final resolved = text.contains('resuelt') || text.contains('atendid');
+    final isNewComplaint = text.contains('nueva denuncia');
     final progress = text.contains('proceso') || text.contains('revisi');
     final color = rejected ? DenuPeColors.error
         : resolved ? DenuPeColors.success
+        : isNewComplaint ? DenuPeColors.accent
         : progress ? DenuPeColors.warning : DenuPeColors.primary;
     final background = rejected ? const Color(0xFFFCE8E6)
         : resolved ? const Color(0xFFE7F4E9)
+        : isNewComplaint ? const Color(0xFFE0F2F1)
         : progress ? const Color(0xFFFFF4D6) : const Color(0xFFE3F2FD);
     final icon = rejected ? Icons.cancel_outlined
         : resolved ? Icons.check_circle_outline
+        : isNewComplaint ? Icons.assignment_add
         : progress ? Icons.pending_outlined : Icons.notifications_active_outlined;
     return Card(
       color: background,
