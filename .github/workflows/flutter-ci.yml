@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [develop, main]
   push:
-    branches: [develop, feature/migracion-final-backend-r2, release/v1.8.0, release/v1.8.1]
+    branches: [develop, feature/migracion-final-backend-r2, feat/gestion-denuncias-trabajador, release/v1.8.0, release/v1.8.1]
 
 permissions:
   contents: read
