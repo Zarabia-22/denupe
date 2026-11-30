@@ -470,6 +470,11 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
             ? 'Latitud ' + _latitude!.toStringAsFixed(5) +
                 ', longitud ' + _longitude!.toStringAsFixed(5)
             : null);
+    
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La revisión con IA requiere conexión a Internet. Puedes continuar con el registro.');
+      return;
+    }
 
     setState(() { _reviewingAi = true; _reviewResult = null; });
     showDialog<void>(
