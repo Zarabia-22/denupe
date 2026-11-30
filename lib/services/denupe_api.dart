@@ -32,10 +32,26 @@ class DenupeApi {
     _access=await _storage.read(key:_accessKey); _refresh=await _storage.read(key:_refreshKey);
     final cachedId=await _storage.read(key:_userIdKey);
     final cachedEmail=await _storage.read(key:_userEmailKey);
-    if(cachedId!=null&&cachedEmail!=null)_user=DenupeUser(id:cachedId,email:cachedEmail);
+    final tokenUserId=_access==null?null:_subjectFromToken(_access!);
+    final localUserId=cachedId??tokenUserId;
+    if(localUserId!=null)_user=DenupeUser(id:localUserId,email:cachedEmail??'');
     await OfflineStore.instance.initialize();
     if(_access==null)return;
-    try{_setUser(await _request('GET','/auth/me'));}on DenupeApiException catch(e){if(e.statusCode==401)await _clear();}catch(_){}
+    try{
+      _setUser(await _request('GET','/auth/me'));
+      if(_user!=null){
+        await _storage.write(key:_userIdKey,value:_user!.id);
+        await _storage.write(key:_userEmailKey,value:_user!.email);
+      }
+    }on DenupeApiException catch(e){if(e.statusCode==401)await _clear();}catch(_){}
+  }
+  String? _subjectFromToken(String token){
+    try{
+      final parts=token.split('.');
+      if(parts.length!=3)return null;
+      final payload=jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload is Map?payload['sub']?.toString():null;
+    }catch(_){return null;}
   }
   void _setUser(Map<String,dynamic> d){final u=d['user']??d;if(u is Map&&u['id']!=null&&u['email']!=null)_user=DenupeUser(id:u['id'].toString(),email:u['email'].toString());}
   Future<void> _save(Map<String,dynamic>d,{bool? persist})async{
@@ -218,7 +234,7 @@ class DenupeApi {
   Future<bool> isOnline() async {
     try {
       final connectivity = await _client.get(Uri.parse('$_base/health/config')).timeout(const Duration(seconds: 5));
-      return connectivity.statusCode >= 200 && connectivity.statusCode < 500;
+      return connectivity.statusCode >= 200 && connectivity.statusCode < 300;
     } catch (_) {
       return false;
     }
