@@ -61,11 +61,13 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+  Future<void> _load({bool showSpinner = true}) async {
+    if (showSpinner) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final results = await Future.wait([
         api.authorityComplaints(),
@@ -210,8 +212,8 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
               hasScrollBody: false,
               child: _StatusMessage(
                 icon: Icons.inbox_outlined,
-                title: 'No hay denuncias asignadas',
-                detail: 'Cuando un ciudadano reporte un problema de tu entidad, aparecerá aquí.',
+                title: 'No hay denuncias nuevas',
+                detail: 'Cuando se registre una denuncia en DenuPe, aparecerá aquí para que puedas gestionarla.',
               ),
             )
           else
