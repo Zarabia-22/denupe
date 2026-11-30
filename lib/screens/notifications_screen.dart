@@ -76,11 +76,16 @@ class _NotificacionesScreenState extends State<NotificacionesScreen> {
         ),
       );
     }
-    if (!notification.isRead && await api.isOnline(force: true)) {
-      try {
-        await api.markNotificationRead(notification.id);
+    if (!notification.isRead) {
+      if (notification.id.startsWith('offline-')) {
+        await OfflineStore.instance.markLocalNotificationRead(notification.id);
         bumpNotificationsTick();
-      } catch (_) {}
+      } else if (await api.isOnline(force: true)) {
+        try {
+          await api.markNotificationRead(notification.id);
+          bumpNotificationsTick();
+        } catch (_) {}
+      }
     }
   }
 
