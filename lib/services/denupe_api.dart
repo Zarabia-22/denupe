@@ -36,7 +36,9 @@ class DenupeApi {
     final localUserId=cachedId??tokenUserId;
     if(localUserId!=null)_user=DenupeUser(id:localUserId,email:cachedEmail??'');
     await OfflineStore.instance.initialize();
-    if(_access==null)return;
+    if (_access == null) {
+      return;
+    }
     try{
       _setUser(await _request('GET','/auth/me'));
       if(_user!=null){
