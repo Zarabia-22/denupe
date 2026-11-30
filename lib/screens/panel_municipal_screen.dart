@@ -71,7 +71,9 @@ class _PanelMunicipalScreenState extends State<PanelMunicipalScreen> {
         _complaints = results[0] as List<Complaint>;
         _cats = results[1] as List<Category>;
         _autoridades = results[2] as List<Authority>;
-        _entidad = authorityNameOf(_autoridades, profile.autoridadId);
+        _entidad = profile.autoridadId == null
+            ? 'todas las entidades'
+            : authorityNameOf(_autoridades, profile.autoridadId);
         _loading = false;
       });
       _subscribeTo(_complaints);

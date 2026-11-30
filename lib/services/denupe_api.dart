@@ -210,6 +210,9 @@ class DenupeApi {
     catch(_){final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);if(cached!=null)return cached;rethrow;}
   }
   Future<void> updateComplaintStatus({required String complaintId,required String newStatus,String? note}) async { await _request('PATCH','/denuncias/$complaintId/estado',body:{'status':newStatus,'note':note}); }
+  Future<void> addComplaintComment({required String complaintId,required String comment}) async {
+    await _request('POST','/denuncias/$complaintId/comentarios',body:{'comment':comment.trim()});
+  }
   Future<List<StatusHistory>> complaintHistory(String id)async{
     if(_user!=null&&!await isOnline())return OfflineStore.instance.cachedHistory(id);
     try{final d=await _request('GET','/denuncias/$id/historial');final rows=(d['data'] as List? ?? []).map((x)=>StatusHistory.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheHistory(id,rows);return rows;}

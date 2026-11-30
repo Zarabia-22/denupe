@@ -275,6 +275,16 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 13),
               ),
             ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _openCommentDialog,
+              icon: const Icon(Icons.comment_outlined),
+              label: const Text('Agregar comentario'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: DenuPeColors.primary,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
           ],
           const SizedBox(height: 14),
           _SectionCard(
@@ -595,6 +605,30 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
     }
   }
 
+  Future<void> _openCommentDialog() async {
+    final comment = await showDialog<String>(
+      context: context,
+      builder: (_) => const _CommentDialog(),
+    );
+    if (comment == null || comment.trim().isEmpty || !mounted) return;
+    try {
+      await api.addComplaintComment(
+        complaintId: widget.complaintId,
+        comment: comment,
+      );
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Comentario registrado correctamente')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo registrar el comentario')),
+      );
+    }
+  }
+
   Future<void> _openStatusDialog() async {
     final complaint = _complaint;
     if (complaint == null) return;
@@ -709,6 +743,54 @@ class _ComplaintCodeCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _CommentDialog extends StatefulWidget {
+  const _CommentDialog();
+
+  @override
+  State<_CommentDialog> createState() => _CommentDialogState();
+}
+
+class _CommentDialogState extends State<_CommentDialog> {
+  final TextEditingController _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final valid = _controller.text.trim().isNotEmpty;
+    return AlertDialog(
+      title: const Text('Agregar comentario'),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        maxLines: 4,
+        maxLength: 2000,
+        decoration: const InputDecoration(
+          hintText: 'Escribe una observación sobre la atención de la denuncia',
+          border: OutlineInputBorder(),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: valid
+              ? () => Navigator.pop(context, _controller.text.trim())
+              : null,
+          child: const Text('Guardar comentario'),
+        ),
+      ],
     );
   }
 }
@@ -1246,6 +1328,8 @@ Color _statusColor(String status) {
       return DenuPeColors.warning;
     case 'resuelta':
       return DenuPeColors.success;
+    case 'cerrada':
+      return DenuPeColors.primaryDark;
     case 'rechazada':
       return DenuPeColors.error;
     case 'archivada':
@@ -1265,6 +1349,8 @@ IconData _statusIcon(String status) {
       return Icons.build_circle_outlined;
     case 'resuelta':
       return Icons.check_circle_outline;
+    case 'cerrada':
+      return Icons.lock_outline;
     case 'rechazada':
       return Icons.cancel_outlined;
     case 'archivada':
