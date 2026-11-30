@@ -214,13 +214,13 @@ class _ComplaintCard extends StatelessWidget {
       elevation: 0,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: DenuPeColors.border),
       ),
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(12),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -245,15 +245,18 @@ class _ComplaintCard extends StatelessWidget {
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       decoration: BoxDecoration(
-                        color: DenuPeColors.warning,
-                        borderRadius: BorderRadius.circular(8),
+                        color: DenuPeColors.warning.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(9),
+                        border: Border.all(
+                          color: DenuPeColors.warning.withValues(alpha: 0.24),
+                        ),
                       ),
                       child: Row(
                         children: [
                           const Icon(
                             Icons.confirmation_number_outlined,
                             size: 15,
-                            color: Color(0xFF172033),
+                            color: DenuPeColors.warningText,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -265,7 +268,7 @@ class _ComplaintCard extends StatelessWidget {
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                                 letterSpacing: 0.35,
-                                color: Color(0xFF172033),
+                                color: DenuPeColors.warningText,
                               ),
                             ),
                           ),
@@ -374,7 +377,7 @@ class _ComplaintThumbnailState extends State<_ComplaintThumbnail> {
   }
 
   Widget _placeholder() => Container(
-    color: const Color(0xFFE3F2FD),
+    color: DenuPeColors.primary.withValues(alpha: 0.08),
     child: const Icon(Icons.image_outlined,
         color: DenuPeColors.primary, size: 30),
   );
@@ -392,16 +395,14 @@ class _StatusChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: isInProgress
-            ? DenuPeColors.warning
-            : color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(12),
 
       ),
       child: Text(
         statusLabel(status),
         style: TextStyle(
-          color: isInProgress ? DenuPeColors.text : color,
+          color: isInProgress ? DenuPeColors.warningText : color,
           fontSize: 10,
           fontWeight: FontWeight.w600,
         ),
