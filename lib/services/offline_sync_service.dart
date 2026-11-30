@@ -55,6 +55,7 @@ class OfflineSyncService {
             );
             await store.markAttachmentUploaded(id, item.name);
           }
+          await api.complaintHistory(complaint.id);
           await store.markSynced(id, complaint);
           sent++;
         } catch (error) {
