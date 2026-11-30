@@ -295,7 +295,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ? Text(_initials(profile.fullName ?? email),
                               style: const TextStyle(color: DenuPeColors.primary,
                                   fontSize: 23, fontWeight: FontWeight.w800))
-                          : null,
+                          : ClipOval(
+                              child: Image.network(
+                                _avatarUrl!,
+                                width: 68,
+                                height: 68,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Center(
+                                  child: Text(_initials(profile.fullName ?? email),
+                                      style: const TextStyle(color: DenuPeColors.primary,
+                                          fontSize: 23, fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                            ),
                     ),
                     Positioned(
                       right: -3,
