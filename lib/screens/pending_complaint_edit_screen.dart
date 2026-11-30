@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../models.dart';
 import '../theme/denupe_colors.dart';
 import 'new_complaint_screen.dart';
 
