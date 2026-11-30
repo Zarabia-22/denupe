@@ -16,7 +16,7 @@ class OfflineStore {
 
   Future<void> initialize() async {
     if (_stateFile != null) return;
-    final root = await getApplicationDocumentsDirectory();
+    final root = await getApplicationSupportDirectory();
     final directory = Directory('${root.path}/denupe_offline');
     await directory.create(recursive: true);
     _stateFile = File('${directory.path}/state.json');
@@ -38,7 +38,11 @@ class OfflineStore {
   Future<void> _persist() async {
     await initialize();
     final snapshot = jsonEncode(_state);
-    _writeQueue = _writeQueue.then((_) => _stateFile!.writeAsString(snapshot, flush: true));
+    _writeQueue = _writeQueue.then((_) async {
+      final temporary = File('${_stateFile!.path}.tmp');
+      await temporary.writeAsString(snapshot, flush: true);
+      await temporary.rename(_stateFile!.path);
+    });
     await _writeQueue;
   }
 
