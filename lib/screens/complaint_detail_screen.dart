@@ -491,20 +491,34 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   Future<void> _retryPendingSync() async {
     if (_retryingSync) return;
     setState(() => _retryingSync = true);
-    final result = await OfflineSyncService.instance.synchronizeOnEntry(
-      complaintId: widget.complaintId,
-    );
+    OfflineSyncResult? result;
+    String? failure;
+    try {
+      result = await OfflineSyncService.instance.synchronizeOnEntry(
+        complaintId: widget.complaintId,
+      );
+    } catch (error) {
+      failure = error.toString();
+    } finally {
+      if (mounted) setState(() => _retryingSync = false);
+    }
     if (!mounted) return;
-    setState(() => _retryingSync = false);
     await _load();
     if (!mounted) return;
-    final message = result.sent > 0
-        ? 'La denuncia fue enviada correctamente.'
-        : result.offline
-            ? 'No se puede contactar con el servidor. Comprueba tu conexión.'
-            : 'No se pudo enviar. Revisa el motivo indicado y corrige los datos si es necesario.';
+    final message = failure != null
+        ? 'No se pudo completar el reenvío: $failure'
+        : result!.sent > 0
+            ? 'La denuncia fue enviada correctamente.'
+            : result.offline
+                ? 'No se puede contactar con el servidor. Comprueba tu conexión.'
+                : result.failed > 0
+                    ? (_pendingRow?['last_error']?.toString() ??
+                        'El servidor rechazó el envío. Revisa los datos e inténtalo nuevamente.')
+                    : _pendingRow == null
+                        ? 'La denuncia ya no está pendiente de sincronización.'
+                        : 'No se encontró una denuncia pendiente para reenviar.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    if (result.sent > 0) bumpNotificationsTick();
+    if (result != null && result.sent > 0) bumpNotificationsTick();
   }
 
   Future<void> _editPendingComplaint() async {

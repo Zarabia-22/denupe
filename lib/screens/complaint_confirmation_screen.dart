@@ -23,6 +23,7 @@ class ComplaintConfirmationScreen extends StatefulWidget {
     required this.media,
     required this.categories,
     this.district,
+    this.pendingComplaint,
   });
 
   final String categoryId;
@@ -34,6 +35,7 @@ class ComplaintConfirmationScreen extends StatefulWidget {
   final List<ComplaintAttachment> media;
   final List<Category> categories;
   final String? district;
+  final Map<String, dynamic>? pendingComplaint;
 
   @override
   State<ComplaintConfirmationScreen> createState() =>
@@ -60,6 +62,9 @@ class _ComplaintConfirmationScreenState
   @override
   void initState() {
     super.initState();
+    _selectedAuthorityId = widget.pendingComplaint?['autoridad_id']?.toString();
+    _selectedTerritorialCategoryCode =
+        widget.pendingComplaint?['ruta_territorial_code']?.toString();
     _loadAutoridades();
     _loadManualEntities();
   }
@@ -114,6 +119,16 @@ class _ComplaintConfirmationScreenState
         _resolvedDistrict = entities.isEmpty
             ? null
             : entities.first.ambito['distrito']?.trim();
+        final pending = widget.pendingComplaint;
+        final existingEntityId = pending?['entidad_publica_id']?.toString();
+        if (existingEntityId != null) {
+          for (final item in entities) {
+            if (item.id == existingEntityId) {
+              _selectedPublicEntity = item;
+              break;
+            }
+          }
+        }
         _entityCatalogError = null;
       });
     } on AiEntityException catch (e) {
@@ -417,12 +432,58 @@ class _ComplaintConfirmationScreenState
       },
       attachments: widget.media,
     );
+    await OfflineStore.instance.addLocalNotification(
+      id: 'offline-pending-$requestId',
+      userId: user.id,
+      complaintId: requestId,
+      title: 'Denuncia guardada sin conexión',
+      body: '“${widget.title}” quedó pendiente de envío. La enviaremos automáticamente cuando recuperes internet.',
+      createdAt: DateTime.parse(now),
+    );
     if (!mounted) return;
     bumpNotificationsTick();
     Navigator.of(context).pop('pending');
   }
 
   Future<void> _confirm() async {
+    final pending = widget.pendingComplaint;
+    if (pending != null) {
+      setState(() => _confirming = true);
+      try {
+        final originalEntityId = pending['entidad_publica_id']?.toString();
+        final originalEntityName = pending['entidad_publica_nombre']?.toString();
+        final selectedEntityId = _selectedPublicEntity?.id ?? originalEntityId;
+        final selectedEntityName = _selectedPublicEntity?.nombre ?? originalEntityName;
+        await OfflineStore.instance.updatePendingComplaint(
+          pending['id'].toString(),
+          {
+            'category_id': widget.categoryId,
+            'title': widget.title,
+            'description': widget.description,
+            'address': widget.address,
+            'latitude': widget.latitude,
+            'longitude': widget.longitude,
+            'autoridad_id': _selectedAuthorityId,
+            'entidad_publica_id': selectedEntityId,
+            'entidad_publica_nombre': selectedEntityName,
+            'ruta_territorial_code': _selectedTerritorialCategoryCode,
+            'district_ubigeo': null,
+          },
+        );
+        await OfflineStore.instance.replacePendingAttachments(
+          pending['id'].toString(),
+          widget.media,
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop('updated');
+      } catch (error) {
+        if (!mounted) return;
+        setState(() => _confirming = false);
+        _showMessage('No se pudieron guardar los cambios: $error');
+      }
+      return;
+    }
+
     final autoridad = _selectedAuthority;
     final requestId = _newRequestId();
     setState(() => _confirming = true);

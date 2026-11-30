@@ -186,6 +186,62 @@ class OfflineStore {
     return rows.map((row) => AppNotification.fromJson(Map<String, dynamic>.from(row as Map))).toList();
   }
 
+  /// Registra avisos locales persistentes para eventos del flujo offline.
+  /// El ID determinista evita duplicados si el mismo evento se procesa más de una vez.
+  Future<void> addLocalNotification({
+    required String id,
+    required String userId,
+    required String complaintId,
+    required String title,
+    required String body,
+    DateTime? createdAt,
+  }) async {
+    await initialize();
+    final cache = _cache;
+    final rows = List<Map<String, dynamic>>.from(
+      (cache['local_notifications'] as List? ?? const [])
+          .map((item) => Map<String, dynamic>.from(item as Map)),
+    );
+    rows.removeWhere((item) => item['id'] == id);
+    rows.add({
+      'id': id,
+      'user_id': userId,
+      'complaint_id': complaintId,
+      'title': title,
+      'body': body,
+      'is_read': false,
+      'created_at': (createdAt ?? DateTime.now()).toIso8601String(),
+    });
+    rows.sort((a, b) => (b['created_at'] as String).compareTo(a['created_at'] as String));
+    cache['local_notifications'] = rows;
+    _state['cache'] = cache;
+    await _persist();
+  }
+
+  Future<void> markLocalNotificationRead(String notificationId) async {
+    await initialize();
+    final cache = _cache;
+    final rows = List<Map<String, dynamic>>.from(
+      (cache['local_notifications'] as List? ?? const [])
+          .map((item) => Map<String, dynamic>.from(item as Map)),
+    );
+    final index = rows.indexWhere((item) => item['id'] == notificationId);
+    if (index < 0) return;
+    rows[index]['is_read'] = true;
+    cache['local_notifications'] = rows;
+    _state['cache'] = cache;
+    await _persist();
+  }
+
+  List<AppNotification> localNotifications(String userId) {
+    final rows = _cache['local_notifications'] as List? ?? const [];
+    return rows
+        .map((item) => AppNotification.fromJson(Map<String, dynamic>.from(item as Map)))
+        .where((item) => item.userId == userId)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
   Future<void> savePendingComplaint({
     required Map<String, dynamic> complaint,
     required List<ComplaintAttachment> attachments,
@@ -228,6 +284,70 @@ class OfflineStore {
       if (row['id'] == id) return row;
     }
     return null;
+  }
+
+  Future<List<ComplaintAttachment>> allAttachmentsFor(String complaintId) async {
+    await initialize();
+    final row = pendingById(complaintId);
+    if (row == null) return [];
+    final media = List<Map<String, dynamic>>.from(row['media'] as List? ?? const []);
+    final result = <ComplaintAttachment>[];
+    for (final item in media) {
+      final file = File(item['path'] as String);
+      if (!await file.exists()) {
+        throw FileSystemException('No se encontró una evidencia local.', item['path'] as String);
+      }
+      result.add(ComplaintAttachment(
+        name: item['name'] as String,
+        mediaType: item['media_type'] as String,
+        contentType: item['content_type'] as String,
+        bytes: await file.readAsBytes(),
+      ));
+    }
+    return result;
+  }
+
+  /// Reemplaza el conjunto local de evidencias al editar una denuncia.
+  /// Conserva la marca de subida de los adjuntos que ya llegaron al servidor.
+  Future<void> replacePendingAttachments(
+    String complaintId,
+    List<ComplaintAttachment> attachments,
+  ) async {
+    await initialize();
+    final row = pendingById(complaintId);
+    if (row == null) throw StateError('La denuncia pendiente ya no existe.');
+    final previous = List<Map<String, dynamic>>.from(row['media'] as List? ?? const []);
+    final directory = Directory('${_stateFile!.parent.path}/media');
+    await directory.create(recursive: true);
+    final next = <Map<String, dynamic>>[];
+    for (var index = 0; index < attachments.length; index++) {
+      final item = attachments[index];
+      final safeName = item.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+      final path = '${directory.path}/${complaintId}_edit_${index}_$safeName';
+      await File(path).writeAsBytes(item.bytes, flush: true);
+      final wasUploaded = previous.any((old) =>
+          old['name'] == item.name && old['uploaded'] == true);
+      next.add({
+        'name': item.name,
+        'media_type': item.mediaType,
+        'content_type': item.contentType,
+        'path': path,
+        'uploaded': wasUploaded,
+      });
+    }
+    await _updatePending(complaintId, (value) {
+      value['media'] = next;
+      value['sync_state'] = 'pending';
+      value.remove('last_error');
+      value['updated_at'] = DateTime.now().toIso8601String();
+    });
+    final retained = next.map((item) => item['path']).toSet();
+    for (final old in previous) {
+      final path = old['path']?.toString();
+      if (path != null && !retained.contains(path)) {
+        try { await File(path).delete(); } catch (_) {}
+      }
+    }
   }
 
   Future<void> updatePendingComplaint(String id, Map<String, dynamic> changes) async {
