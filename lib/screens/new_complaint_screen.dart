@@ -7,15 +7,23 @@ import 'package:image_picker/image_picker.dart';
 
 import '../models.dart';
 import '../services/app_scope.dart';
+import '../services/offline_store.dart';
 import '../services/ai_category_service.dart';
 import '../services/ai_review_service.dart';
 import 'complaint_confirmation_screen.dart';
 import 'profile_edit_screen.dart';
 
 class NuevaDenunciaScreen extends StatefulWidget {
-  const NuevaDenunciaScreen({super.key, this.onCreated});
+  const NuevaDenunciaScreen({
+    super.key,
+    this.onCreated,
+    this.pendingComplaint,
+  });
 
   final VoidCallback? onCreated;
+  final Map<String, dynamic>? pendingComplaint;
+
+  bool get _isEditing => pendingComplaint != null;
 
   @override
   State<NuevaDenunciaScreen> createState() => _NuevaDenunciaScreenState();
@@ -95,6 +103,16 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   void initState() {
     super.initState();
     profileTick.addListener(_onProfileChanged);
+    final pending = widget.pendingComplaint;
+    if (pending != null) {
+      _title.text = pending['title']?.toString() ?? '';
+      _description.text = pending['description']?.toString() ?? '';
+      _address.text = pending['address']?.toString() ?? '';
+      _categoryId = pending['category_id']?.toString();
+      _latitude = (pending['latitude'] as num?)?.toDouble();
+      _longitude = (pending['longitude'] as num?)?.toDouble();
+      _loadPendingMedia(pending['id'].toString());
+    }
     _loadCategories();
     _title.addListener(_invalidateSuggestion);
     _description.addListener(_invalidateSuggestion);
@@ -141,6 +159,20 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     }
   }
 
+  Future<void> _loadPendingMedia(String id) async {
+    try {
+      final attachments = await OfflineStore.instance.allAttachmentsFor(id);
+      if (!mounted) return;
+      setState(() {
+        _media
+          ..clear()
+          ..addAll(attachments);
+      });
+    } catch (error) {
+      if (mounted) _showMessage('No se pudieron recuperar todas las evidencias: $error');
+    }
+  }
+
   Future<void> _loadCategories() async {
     setState(() => _loading = true);
     try {
@@ -154,6 +186,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         _loading = false;
       });
       if (_categoryId == null && list.isNotEmpty) {
+        setState(() => _categoryId = list.first.id);
+      } else if (_categoryId != null &&
+          !list.any((item) => item.id == _categoryId) &&
+          list.isNotEmpty) {
         setState(() => _categoryId = list.first.id);
       }
       _syncDataProgress();
@@ -308,10 +344,15 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
           media: List<ComplaintAttachment>.of(_media),
           categories: _cats,
           district: _profile?.district,
+          pendingComplaint: widget.pendingComplaint,
         ),
       ),
     );
     if (submitted == null || !mounted) return;
+    if (_isEditing) {
+      Navigator.of(context).pop(submitted == 'updated');
+      return;
+    }
     bumpNotificationsTick();
     _media.clear();
     _title.clear();
@@ -658,6 +699,26 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _reviewResult = null;
     });
     _showMessage('Categoría sugerida seleccionada');
+  }
+
+  void _resetNewComplaintForm() {
+    _formKey.currentState?.reset();
+    _title.clear();
+    _description.clear();
+    _address.clear();
+    setState(() {
+      _categoryId = _cats.isEmpty ? null : _cats.first.id;
+      _suggestedCategoryId = null;
+      _suggestingAi = false;
+      _reviewingAi = false;
+      _reviewResult = null;
+      _latitude = null;
+      _longitude = null;
+      _media.clear();
+      _completedSteps.clear();
+      _activeStep = 0;
+      _error = null;
+    });
   }
 
   void _showMessage(String message) {
@@ -1037,7 +1098,12 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
                 ]),
               ),
               const SizedBox(height: 16),
-              Row(children: [Expanded(child: OutlinedButton(onPressed: () { _formKey.currentState?.reset(); _title.clear(); _description.clear(); _address.clear(); setState(() { _latitude = null; _longitude = null; _media.clear(); _reviewResult = null; }); }, child: const Text('Cancelar'))),
+              Row(children: [Expanded(child: OutlinedButton(
+                onPressed: _isEditing
+                    ? () => Navigator.of(context).pop(false)
+                    : _resetNewComplaintForm,
+                child: const Text('Cancelar'),
+              )),
  const SizedBox(width: 8), Expanded(child: FilledButton.icon(
                 onPressed: !_profileComplete ? null : _submit,
                 style: FilledButton.styleFrom(
