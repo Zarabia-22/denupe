@@ -263,7 +263,8 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
               ],
             ),
           ),
-          if (widget.showStatusUpdate && complaint.status != 'cerrada') ...[
+          if (widget.showStatusUpdate &&
+              !{'cerrada', 'rechazada', 'archivada'}.contains(complaint.status)) ...[
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _openStatusDialog,
@@ -816,8 +817,15 @@ class _StatusDialogState extends State<_StatusDialog> {
 
   @override
   Widget build(BuildContext context) {
+    const transitions = <String, Set<String>>{
+      'recibida': {'en_revision', 'rechazada', 'archivada'},
+      'en_revision': {'en_proceso', 'rechazada', 'archivada'},
+      'en_proceso': {'resuelta', 'rechazada', 'archivada'},
+      'resuelta': {'cerrada'},
+    };
+    final allowed = transitions[widget.currentStatus] ?? const <String>{};
     final options = statusLabels.entries
-        .where((e) => e.key != widget.currentStatus)
+        .where((entry) => allowed.contains(entry.key))
         .toList();
     return AlertDialog(
       title: const Text('Actualizar estado'),

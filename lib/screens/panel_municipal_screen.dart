@@ -295,6 +295,7 @@ Color _statusColor(String status) {
     case 'rechazada':
       return const Color(0xFFC62828);
     case 'archivada':
+    case 'cerrada':
       return Colors.grey;
     default: // recibida
       return Colors.blueGrey;
