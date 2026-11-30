@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../models.dart';
@@ -64,8 +63,10 @@ class OfflineStore {
     for (final item in cachedComplaints(userId)) {
       if (item.id == id) return item;
     }
-    final pending = pendingFor(userId).where((row) => row['id'] == id).firstOrNull;
-    return pending == null ? null : Complaint.fromJson(pending);
+    for (final pending in pendingFor(userId)) {
+      if (pending['id'] == id) return Complaint.fromJson(pending);
+    }
+    return null;
   }
 
   Future<void> cacheHistory(String complaintId, List<StatusHistory> history) async {
@@ -245,7 +246,6 @@ class OfflineStore {
         }
       }
     }
-    debugPrint('DenuPe offline complaint $id synchronized as $remoteId');
   }
 
   Future<void> _updatePending(String id, void Function(Map<String, dynamic>) update) async {
