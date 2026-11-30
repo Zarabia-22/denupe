@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/denupe_colors.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -173,6 +174,8 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
+          _ComplaintCodeCard(code: shortId),
+          const SizedBox(height: 12),
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
@@ -210,15 +213,6 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                       ),
                     ),
                     const Spacer(),
-                    Text(
-                      'N.° ' + shortId.toUpperCase(),
-                      style: const TextStyle(
-                        color: DenuPeColors.text,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.35,
-                      ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -501,6 +495,96 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         SnackBar(content: Text('No se pudo actualizar el estado: ${e.toString()}')),
       );
     }
+  }
+}
+
+class _ComplaintCodeCard extends StatelessWidget {
+  const _ComplaintCodeCard({required this.code});
+
+  final String code;
+
+  Future<void> _copyCode(BuildContext context) async {
+    await Clipboard.setData(ClipboardData(text: '#${code.toUpperCase()}'));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Código copiado al portapapeles')),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+      decoration: BoxDecoration(
+        color: DenuPeColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: DenuPeColors.warning.withValues(alpha: 0.32),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.confirmation_number_outlined,
+                      color: DenuPeColors.warningText,
+                      size: 17,
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      'CÓDIGO DE DENUNCIA',
+                      style: TextStyle(
+                        color: DenuPeColors.warningText.withValues(alpha: 0.88),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.75,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  '#${code.toUpperCase()}',
+                  style: const TextStyle(
+                    color: DenuPeColors.warningText,
+                    fontSize: 23,
+                    height: 1.15,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  'Identificador único de tu denuncia',
+                  style: TextStyle(
+                    color: DenuPeColors.warningText.withValues(alpha: 0.82),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            tooltip: 'Copiar código',
+            onPressed: () => _copyCode(context),
+            style: IconButton.styleFrom(
+              foregroundColor: DenuPeColors.warningText,
+              backgroundColor: DenuPeColors.warning.withValues(alpha: 0.16),
+              minimumSize: const Size(42, 42),
+            ),
+            icon: const Icon(Icons.copy_rounded, size: 19),
+          ),
+        ],
+      ),
+    );
   }
 }
 
