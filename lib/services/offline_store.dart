@@ -268,15 +268,22 @@ class OfflineStore {
     cached.removeWhere((row) => row['id'] == remoteComplaint.id);
     cached.insert(0, _complaintToJson(remoteComplaint));
     cache[complaintKey] = cached;
-    cache.putIfAbsent('history:${remoteComplaint.id}', () => [
-      {
-        'id': '${remoteComplaint.id}-received',
-        'complaint_id': remoteComplaint.id,
-        'status': remoteComplaint.status,
-        'note': 'Denuncia registrada',
-        'created_at': remoteComplaint.createdAt.toIso8601String(),
-      },
-    ]);
+    final historyKey = 'history:${remoteComplaint.id}';
+    final historyRows = List<Map<String, dynamic>>.from(
+      (cache[historyKey] as List? ?? const [])
+          .map((row) => Map<String, dynamic>.from(row as Map)),
+    );
+    if (!historyRows.any((row) => row['status'] != 'pendiente_sincronizacion')) {
+      cache[historyKey] = [
+        {
+          'id': '${remoteComplaint.id}-received',
+          'complaint_id': remoteComplaint.id,
+          'status': remoteComplaint.status,
+          'note': 'Denuncia registrada',
+          'created_at': remoteComplaint.createdAt.toIso8601String(),
+        },
+      ];
+    }
     _state['cache'] = cache;
 
     final rows = List<Map<String, dynamic>>.from(
