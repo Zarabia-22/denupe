@@ -51,7 +51,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _refreshConnectionAndSync() async {
-    final online = await api.isOnline();
+    final online = await api.isOnline(force: true);
     if (!mounted) return;
     setState(() => _online = online);
     if (online) {
