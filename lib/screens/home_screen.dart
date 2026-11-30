@@ -1,6 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../services/app_scope.dart';
+import '../services/offline_store.dart';
+import '../services/offline_sync_service.dart';
 import '../theme/denupe_colors.dart';
 import 'mis_denuncias_screen.dart';
 import 'new_complaint_screen.dart';
@@ -15,17 +19,49 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _index = 1;
   int _notificationsTick = 0;
   bool _isStaff = false;
+  bool _online = true;
+  int _pendingCount = 0;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     realtime.connect();
     notificationsTick.addListener(_onNotificationsTick);
     _loadProfile();
+    _refreshConnectionAndSync();
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen((results) {
+      final connected = results.any((item) => item != ConnectivityResult.none);
+      if (connected) {
+        _refreshConnectionAndSync();
+      } else if (mounted) {
+        setState(() => _online = false);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshConnectionAndSync();
+  }
+
+  Future<void> _refreshConnectionAndSync() async {
+    final online = await api.isOnline();
+    if (!mounted) return;
+    setState(() => _online = online);
+    if (online) {
+      final result = await OfflineSyncService.instance.synchronizeOnEntry();
+      if (!mounted) return;
+      if (result.sent > 0) bumpNotificationsTick();
+    }
+    final userId = api.currentUser?.id;
+    final pending = userId == null ? 0 : OfflineStore.instance.pendingFor(userId).length;
+    if (mounted) setState(() => _pendingCount = pending);
   }
 
   Future<void> _loadProfile() async {
@@ -48,6 +84,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _connectivitySubscription?.cancel();
     notificationsTick.removeListener(_onNotificationsTick);
     realtime.dispose();
     super.dispose();
@@ -95,15 +133,46 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _index,
+      body: Column(
         children: [
+          if (!_online || _pendingCount > 0)
+            Container(
+              width: double.infinity,
+              color: DenuPeColors.warning.withValues(alpha: 0.13),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  Icon(_online ? Icons.cloud_upload_outlined : Icons.cloud_off_outlined,
+                      color: DenuPeColors.warningText, size: 19),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Text(
+                      !_online
+                          ? 'Sin conexión. Puedes crear denuncias y consultar información guardada.'
+                          : '$_pendingCount denuncia(s) pendiente(s) de sincronización.',
+                      style: const TextStyle(
+                        color: DenuPeColors.warningText,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _index,
+              children: [
           if (!_isStaff)
             NuevaDenunciaScreen(onCreated: () => setState(() => _index = 1)),
           const MisDenunciasScreen(),
           if (_isStaff) const PanelMunicipalScreen(),
           NotificacionesScreen(tick: _notificationsTick),
           const ProfileScreen(),
+              ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
