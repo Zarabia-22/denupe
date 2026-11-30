@@ -432,6 +432,14 @@ class _ComplaintConfirmationScreenState
       },
       attachments: widget.media,
     );
+    await OfflineStore.instance.addLocalNotification(
+      id: 'offline-pending-$requestId',
+      userId: user.id,
+      complaintId: requestId,
+      title: 'Denuncia guardada sin conexión',
+      body: '“${widget.title}” quedó pendiente de envío. La enviaremos automáticamente cuando recuperes internet.',
+      createdAt: DateTime.parse(now),
+    );
     if (!mounted) return;
     bumpNotificationsTick();
     Navigator.of(context).pop('pending');
