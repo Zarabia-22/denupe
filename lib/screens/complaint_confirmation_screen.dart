@@ -411,7 +411,7 @@ class _ComplaintConfirmationScreenState
         'autoridad_id': _selectedAuthorityId,
         'entidad_publica_id': _selectedPublicEntity?.id,
         'entidad_publica_nombre': _selectedPublicEntity?.nombre,
-        'ruta_territorial_code': _selectedTerritorialCategoryCode,
+        'ruta_territorial_code': null,
         'district_ubigeo': null, 'priority': 'normal',
         'created_at': now, 'updated_at': now,
       },
@@ -439,7 +439,9 @@ class _ComplaintConfirmationScreenState
         autoridadId: autoridad?.id,
         entidadPublicaId: _selectedPublicEntity?.id,
         entidadPublicaNombre: _selectedPublicEntity?.nombre,
-        rutaTerritorialCode: _selectedTerritorialCategoryCode,
+        rutaTerritorialCode: null,
+        // No se envía una ruta territorial hasta disponer de un UBIGEO validado.
+        districtUbigeo: null,
       );
       for (final item in widget.media) {
         await api.uploadComplaintMedia(
