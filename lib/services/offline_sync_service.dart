@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'app_scope.dart';
 import 'offline_store.dart';
 
@@ -13,13 +15,27 @@ class OfflineSyncResult {
 class OfflineSyncService {
   OfflineSyncService._();
   static final OfflineSyncService instance = OfflineSyncService._();
-  bool _running = false;
+  Future<void> _queue = Future<void>.value();
 
-  Future<OfflineSyncResult> synchronizeOnEntry({String? complaintId}) async {
-    if (_running || !api.isAuthenticated || api.currentUser == null) {
-      return const OfflineSyncResult();
+  Future<OfflineSyncResult> synchronizeOnEntry({String? complaintId}) {
+    // Serializa los reintentos manuales y la sincronización automática. Antes
+    // se devolvía un resultado vacío si otra sincronización estaba activa,
+    // haciendo que el botón pareciera no funcionar.
+    final completer = Completer<OfflineSyncResult>();
+    _queue = _queue.then((_) async {
+      try {
+        completer.complete(await _synchronize(complaintId: complaintId));
+      } catch (error, stack) {
+        completer.completeError(error, stack);
+      }
+    });
+    return completer.future;
+  }
+
+  Future<OfflineSyncResult> _synchronize({String? complaintId}) async {
+    if (!api.isAuthenticated || api.currentUser == null) {
+      return const OfflineSyncResult(failed: 1);
     }
-    _running = true;
     try {
       if (!await api.isOnline(force: true)) {
         return const OfflineSyncResult(offline: true);
@@ -78,9 +94,7 @@ class OfflineSyncService {
         }
       }
       return OfflineSyncResult(sent: sent, failed: failed);
-    } finally {
-      _running = false;
-    }
+    } 
   }
 
   String _friendlyError(Object error) {
