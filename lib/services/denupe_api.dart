@@ -23,6 +23,8 @@ class DenupeApi {
   static const _accessKey='denupe_access_token',_refreshKey='denupe_refresh_token',_userIdKey='denupe_user_id',_userEmailKey='denupe_user_email';
   String? _access,_refresh; DenupeUser? _user;
   bool _persistSession=true;
+  DateTime? _lastOnlineCheck;
+  bool? _lastOnline;
   final ValueNotifier<int> authStateTick=ValueNotifier<int>(0);
   String get _base=>Config.apiBaseUrl.replaceFirst(RegExp(r'/+$'),'');
   DenupeUser? get currentUser=>_user;
@@ -103,6 +105,10 @@ class DenupeApi {
 
   Future<Profile> myProfile()async{
     final userId=_user?.id;
+    if(userId!=null&&!await isOnline()){
+      final cached=OfflineStore.instance.cachedProfile(userId);
+      if(cached!=null)return cached;
+    }
     try{
       final d=await _request('GET','/auth/me');_setUser(d);
       final p=Map<String,dynamic>.from(d['profile'] as Map? ?? {});p['id']=d['id'];p['created_at']=d['created_at'];
@@ -129,10 +135,14 @@ class DenupeApi {
     await OfflineStore.instance.cacheProfile(profile.id,profile);
   }
   Future<List<Category>> categories()async{
+    final cached=OfflineStore.instance.cachedCategories();
+    if(cached.isNotEmpty&&!await isOnline())return cached;
     try{final d=await _request('GET','/catalogos/categorias');final rows=(d['data'] as List? ?? []).map((x)=>Category.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheCategories(rows);return rows;}
     catch(_){final cached=OfflineStore.instance.cachedCategories();if(cached.isNotEmpty)return cached;rethrow;}
   }
   Future<List<Authority>> authorities()async{
+    final cached=OfflineStore.instance.cachedAuthorities();
+    if(cached.isNotEmpty&&!await isOnline())return cached;
     try{final d=await _request('GET','/catalogos/autoridades');final rows=(d['data'] as List? ?? []).map((x)=>Authority.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheAuthorities(rows);return rows;}
     catch(_){final cached=OfflineStore.instance.cachedAuthorities();if(cached.isNotEmpty)return cached;rethrow;}
   }
@@ -141,6 +151,10 @@ class DenupeApi {
 
   Future<List<Complaint>> myComplaints()async{
     final userId=_user?.id;
+    if(userId!=null&&!await isOnline()){
+      final pending=OfflineStore.instance.pendingFor(userId).map((row)=>Complaint.fromJson(row)).toList();
+      return [...pending,...OfflineStore.instance.cachedComplaints(userId)];
+    }
     List<Complaint> remote=[];
     try{
       final d=await _request('GET','/denuncias');
@@ -159,6 +173,9 @@ class DenupeApi {
     final d=await _request('POST','/denuncias',body:{'client_request_id':clientRequestId,'category_id':categoryId,'title':title,'description':description,'address':address,'latitude':latitude,'longitude':longitude,'autoridad_id':autoridadId,'entidad_publica_id':entidadPublicaId,'entidad_publica_nombre':entidadPublicaNombre,'ruta_territorial_code':rutaTerritorialCode,'district_ubigeo':districtUbigeo,'denunciante_nombre':denuncianteNombre,'denunciante_dni':denuncianteDni,'denunciante_email':denuncianteEmail,'denunciante_telefono':denuncianteTelefono});return Complaint.fromJson(d);
   }
   Future<Complaint?> complaintById(String id)async{
+    final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
+    if(cached?.status=='pendiente_sincronizacion')return cached;
+    if(_user!=null&&!await isOnline()&&cached!=null)return cached;
     try{return Complaint.fromJson(await _request('GET','/denuncias/$id'));}
     on DenupeApiException catch(e){
       final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
@@ -170,6 +187,7 @@ class DenupeApi {
   }
   Future<void> updateComplaintStatus({required String complaintId,required String newStatus,String? note}) async { await _request('PATCH','/denuncias/$complaintId/estado',body:{'status':newStatus,'note':note}); }
   Future<List<StatusHistory>> complaintHistory(String id)async{
+    if(_user!=null&&!await isOnline())return OfflineStore.instance.cachedHistory(id);
     try{final d=await _request('GET','/denuncias/$id/historial');final rows=(d['data'] as List? ?? []).map((x)=>StatusHistory.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheHistory(id,rows);return rows;}
     catch(_){return OfflineStore.instance.cachedHistory(id);}
   }
@@ -249,6 +267,7 @@ class DenupeApi {
 
   Future<List<AppNotification>> notifications()async{
     final userId=_user?.id;
+    if(userId!=null&&!await isOnline())return OfflineStore.instance.cachedNotifications(userId);
     try{
       final d=await _request('GET','/notificaciones');
       final rows=(d['data'] as List? ?? []).map((x)=>AppNotification.fromJson(Map<String,dynamic>.from(x))).toList();
@@ -262,13 +281,26 @@ class DenupeApi {
   Future<void> markNotificationRead(String id) async { await _request('PATCH','/notificaciones/$id/leida'); }
   Future<void> markAllNotificationsRead()async{for(final n in (await notifications()).where((x)=>!x.isRead)){await markNotificationRead(n.id);}}
   Future<int> unreadNotificationsCount()async=>(await notifications()).where((x)=>!x.isRead).length;
-  Future<bool> isOnline() async {
-    try {
-      final connectivity = await _client.get(Uri.parse('$_base/health/config')).timeout(const Duration(seconds: 5));
-      return connectivity.statusCode >= 200 && connectivity.statusCode < 300;
-    } catch (_) {
-      return false;
+  Future<bool> isOnline({bool force = false}) async {
+    final checkedAt = _lastOnlineCheck;
+    if (!force &&
+        _lastOnline != null &&
+        checkedAt != null &&
+        DateTime.now().difference(checkedAt) < const Duration(seconds: 3)) {
+      return _lastOnline!;
     }
+    var reachable = false;
+    try {
+      final response = await _client
+          .get(Uri.parse('$_base/health/config'))
+          .timeout(const Duration(seconds: 5));
+      reachable = response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      reachable = false;
+    }
+    _lastOnline = reachable;
+    _lastOnlineCheck = DateTime.now();
+    return reachable;
   }
 
   void dispose()=>_client.close();
