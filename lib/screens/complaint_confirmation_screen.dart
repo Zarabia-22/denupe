@@ -92,6 +92,11 @@ class _ComplaintConfirmationScreenState
     }
     if (_autoridades.isEmpty) await _loadAutoridades();
     if (!mounted) return;
+    if (!await api.isOnline(force: true)) {
+      setState(() => _entityCatalogError =
+          'Sin conexión: puedes continuar con la denuncia, pero la selección territorial no estará disponible.');
+      return;
+    }
     setState(() {
       _loadingEntities = true;
       _entityCatalogError = null;
@@ -313,6 +318,11 @@ class _ComplaintConfirmationScreenState
       _showMessage(
         'Aún no podemos sugerir entidades para el territorio detectado ($incidentDistrict). Puedes elegir una opción manualmente.',
       );
+      return;
+    }
+
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La recomendación de entidad requiere conexión a Internet. Puedes continuar sin ella.');
       return;
     }
 
