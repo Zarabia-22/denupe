@@ -86,29 +86,70 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Denuncia')),
+      backgroundColor: DenuPeColors.background,
+      appBar: AppBar(
+        title: const Text('Detalle de denuncia'),
+        backgroundColor: DenuPeColors.surface,
+        foregroundColor: DenuPeColors.text,
+        elevation: 0,
+        scrolledUnderElevation: 1,
+      ),
       body: _buildBody(),
     );
   }
 
   Widget _buildBody() {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: DenuPeColors.primary),
+      );
     }
     if (_error != null) {
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.cloud_off, size: 48),
-            const SizedBox(height: 12),
-            const Text('No se pudo cargar la denuncia', textAlign: TextAlign.center),
-            const SizedBox(height: 12),
-            FilledButton.tonal(onPressed: _load, child: const Text('Reintentar')),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: DenuPeColors.primary.withValues(alpha: 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.cloud_off_outlined,
+                    size: 34, color: DenuPeColors.primary),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'No se pudo cargar la denuncia',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: DenuPeColors.text,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Comprueba tu conexión e inténtalo nuevamente.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: DenuPeColors.text.withValues(alpha: 0.68),
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              FilledButton.tonal(
+                onPressed: _load,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
         ),
       );
     }
+
     final complaint = _complaint;
     if (complaint == null) {
       return const Center(
@@ -118,80 +159,259 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
         ),
       );
     }
+
+    final shortId = complaint.id.length > 8
+        ? complaint.id.substring(0, 8)
+        : complaint.id;
+    final authority = complaint.entidadPublicaNombre ??
+        _authorityLabel(complaint.autoridadId);
+
     return RefreshIndicator(
       onRefresh: _load,
+      color: DenuPeColors.primary,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          _StatusBanner(status: complaint.status),
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: DenuPeColors.surface,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: DenuPeColors.border),
+              boxShadow: [
+                BoxShadow(
+                  color: DenuPeColors.primary.withValues(alpha: 0.045),
+                  blurRadius: 18,
+                  offset: const Offset(0, 5),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: DenuPeColors.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'EXPEDIENTE CIUDADANO',
+                        style: TextStyle(
+                          color: DenuPeColors.primary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.65,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'N.° ' + shortId.toUpperCase(),
+                      style: const TextStyle(
+                        color: DenuPeColors.text,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.35,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  complaint.title,
+                  style: const TextStyle(
+                    color: DenuPeColors.text,
+                    fontSize: 21,
+                    height: 1.2,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _StatusBanner(status: complaint.status),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.calendar_today_outlined,
+                        size: 14, color: DenuPeColors.accent),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        'Registrada el ' + _fmt(complaint.createdAt),
+                        style: TextStyle(
+                          color: DenuPeColors.text.withValues(alpha: 0.68),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           if (widget.showStatusUpdate) ...[
             const SizedBox(height: 12),
             FilledButton.tonalIcon(
               onPressed: _openStatusDialog,
-              icon: const Icon(Icons.update),
-              label: const Text('Cambiar estado'),
+              icon: const Icon(Icons.edit_road_outlined),
+              label: const Text('Actualizar estado de la denuncia'),
+              style: FilledButton.styleFrom(
+                foregroundColor: DenuPeColors.primary,
+                backgroundColor: DenuPeColors.primary.withValues(alpha: 0.08),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
             ),
           ],
-          const SizedBox(height: 16),
-          Text(
-            complaint.title,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(complaint.description, style: const TextStyle(fontSize: 15)),
-          if (_media.isNotEmpty) ..._buildMediaSection(),
-          const Divider(height: 32),
-          _InfoRow(label: 'Categoría', detail: _categoryLabel(complaint.categoryId)),
-          _InfoRow(label: 'Entidad asignada', detail: complaint.entidadPublicaNombre ?? _authorityLabel(complaint.autoridadId)),
-          if (complaint.address != null && complaint.address!.isNotEmpty)
-            _InfoRow(label: 'Ubicación', detail: complaint.address!),
-          if (complaint.latitude != null && complaint.longitude != null)
-            _InfoRow(
-              label: 'Coordenadas',
-              detail:
-                  '${complaint.latitude!.toStringAsFixed(6)}, ${complaint.longitude!.toStringAsFixed(6)}',
+          const SizedBox(height: 14),
+          _SectionCard(
+            title: 'Descripción del incidente',
+            icon: Icons.subject_outlined,
+            child: Text(
+              complaint.description,
+              style: const TextStyle(
+                color: DenuPeColors.text,
+                fontSize: 14,
+                height: 1.55,
+              ),
             ),
-          _InfoRow(
-            label: 'Fecha',
-            detail:
-                '${_fmt(complaint.createdAt)} (actualizada: ${_fmt(complaint.updatedAt)})',
           ),
+          const SizedBox(height: 12),
+          _SectionCard(
+            title: 'Información del reporte',
+            icon: Icons.assignment_outlined,
+            child: Column(
+              children: [
+                _InfoRow(
+                  label: 'Categoría',
+                  detail: _categoryLabel(complaint.categoryId),
+                  icon: Icons.category_outlined,
+                ),
+                if (_notBlank(authority))
+                  _InfoRow(
+                    label: 'Entidad asignada',
+                    detail: authority,
+                    icon: Icons.account_balance_outlined,
+                  ),
+                _InfoRow(
+                  label: 'Fecha de registro',
+                  detail: _fmt(complaint.createdAt),
+                  icon: Icons.event_outlined,
+                ),
+                _InfoRow(
+                  label: 'Última actualización',
+                  detail: _fmt(complaint.updatedAt),
+                  icon: Icons.update_outlined,
+                ),
+              ],
+            ),
+          ),
+          if ((complaint.address != null &&
+                  complaint.address!.trim().isNotEmpty) ||
+              (complaint.latitude != null && complaint.longitude != null)) ...[
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'Ubicación del incidente',
+              icon: Icons.location_on_outlined,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_notBlank(complaint.address))
+                    _InfoRow(
+                      label: 'Dirección o referencia',
+                      detail: complaint.address!.trim(),
+                      icon: Icons.place_outlined,
+                    ),
+                  if (complaint.latitude != null &&
+                      complaint.longitude != null)
+                    _InfoRow(
+                      label: 'Coordenadas',
+                      detail: complaint.latitude!.toStringAsFixed(6) +
+                          ', ' +
+                          complaint.longitude!.toStringAsFixed(6),
+                      icon: Icons.my_location_outlined,
+                    ),
+                ],
+              ),
+            ),
+          ],
+          if (_media.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            ..._buildMediaSection(),
+          ],
           if (widget.showStatusUpdate && complaint.hasDenuncianteData) ...[
-            const Divider(height: 32),
-            Text(
-              'Datos del denunciante',
-              style: Theme.of(context).textTheme.titleMedium,
+            const SizedBox(height: 12),
+            _SectionCard(
+              title: 'Datos del denunciante',
+              icon: Icons.person_outline,
+              child: Column(
+                children: [
+                  if (_notBlank(complaint.denuncianteNombre))
+                    _InfoRow(
+                      label: 'Nombre',
+                      detail: complaint.denuncianteNombre!.trim(),
+                      icon: Icons.badge_outlined,
+                    ),
+                  if (_notBlank(complaint.denuncianteDni))
+                    _InfoRow(
+                      label: 'DNI',
+                      detail: complaint.denuncianteDni!.trim(),
+                      icon: Icons.fingerprint,
+                    ),
+                  if (_notBlank(complaint.denuncianteEmail))
+                    _InfoRow(
+                      label: 'Correo',
+                      detail: complaint.denuncianteEmail!.trim(),
+                      icon: Icons.email_outlined,
+                    ),
+                  if (_notBlank(complaint.denuncianteTelefono))
+                    _InfoRow(
+                      label: 'Teléfono',
+                      detail: complaint.denuncianteTelefono!.trim(),
+                      icon: Icons.phone_outlined,
+                    ),
+                ],
+              ),
             ),
-            const SizedBox(height: 8),
-            if (_notBlank(complaint.denuncianteNombre))
-              _InfoRow(label: 'Nombre', detail: complaint.denuncianteNombre!.trim()),
-            if (_notBlank(complaint.denuncianteDni))
-              _InfoRow(label: 'DNI', detail: complaint.denuncianteDni!.trim()),
-            if (_notBlank(complaint.denuncianteEmail))
-              _InfoRow(
-                label: 'Correo',
-                detail: complaint.denuncianteEmail!.trim(),
-              ),
-            if (_notBlank(complaint.denuncianteTelefono))
-              _InfoRow(
-                label: 'Teléfono',
-                detail: complaint.denuncianteTelefono!.trim(),
-              ),
           ],
-          const Divider(height: 32),
-          Text('Seguimiento', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          if (_history.isEmpty)
-            const Text('Esta denuncia aún no tiene actualizaciones.')
-          else
-            ...List.generate(
-              _history.length,
-              (index) => _HistoryTile(
-                entry: _history[index],
-                isLast: index == _history.length - 1,
-              ),
-            ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
+          _SectionCard(
+            title: 'Historial de seguimiento',
+            icon: Icons.timeline_outlined,
+            subtitle: 'Consulta cómo ha evolucionado la atención de tu reporte',
+            child: _history.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.hourglass_empty,
+                            color: DenuPeColors.primary.withValues(alpha: 0.75)),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'Esta denuncia aún no tiene actualizaciones.',
+                            style: TextStyle(
+                              color: DenuPeColors.text,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Column(
+                    children: List.generate(
+                      _history.length,
+                      (index) => _HistoryTile(
+                        entry: _history[index],
+                        isLast: index == _history.length - 1,
+                      ),
+                    ),
+                  ),
+          ),
         ],
       ),
     );
@@ -203,25 +423,26 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
 
   List<Widget> _buildMediaSection() {
     return [
-      const SizedBox(height: 16),
-      Text('Evidencias', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
-      SizedBox(
-        height: 110,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          itemCount: _media.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (context, index) {
-            final item = _media[index];
-            return _MediaTile(
-              media: item,
-              onDelete: () => _confirmDeleteMedia(item),
-            );
-          },
+      _SectionCard(
+        title: 'Evidencias adjuntas',
+        icon: Icons.photo_library_outlined,
+        subtitle: 'Fotografías y videos relacionados con el incidente',
+        child: SizedBox(
+          height: 126,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _media.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            itemBuilder: (context, index) {
+              final item = _media[index];
+              return _MediaTile(
+                media: item,
+                onDelete: () => _confirmDeleteMedia(item),
+              );
+            },
+          ),
         ),
       ),
-      const SizedBox(height: 8),
     ];
   }
 
@@ -370,26 +591,46 @@ class _StatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _statusColor(status);
-    final textColor = status == 'en_proceso' ? DenuPeColors.text : color;
+    final isInProgress = status == 'en_proceso';
+    final foreground = isInProgress ? DenuPeColors.warningText : color;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(color: color.withValues(alpha: 0.20)),
       ),
       child: Row(
         children: [
-          Icon(_statusIcon(status), color: color),
-          const SizedBox(width: 8),
-          Text(
-            'Estado: ${statusLabel(status)}',
-            style: TextStyle(
-              color: textColor,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
+          Icon(_statusIcon(status), color: foreground, size: 20),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'ESTADO ACTUAL',
+                  style: TextStyle(
+                    color: foreground.withValues(alpha: 0.72),
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.7,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  statusLabel(status),
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
+          Icon(Icons.verified_outlined,
+              color: foreground.withValues(alpha: 0.75), size: 19),
         ],
       ),
     );
@@ -567,27 +808,127 @@ class _MediaTileState extends State<_MediaTile> {
   }
 }
 
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.subtitle,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: DenuPeColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: DenuPeColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: DenuPeColors.primary.withValues(alpha: 0.035),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: DenuPeColors.primary.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: DenuPeColors.primary, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    color: DenuPeColors.text,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 7),
+            Text(
+              subtitle!,
+              style: TextStyle(
+                color: DenuPeColors.text.withValues(alpha: 0.62),
+                fontSize: 12,
+                height: 1.4,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
 class _InfoRow extends StatelessWidget {
-  const _InfoRow({required this.label, required this.detail});
+  const _InfoRow({
+    required this.label,
+    required this.detail,
+    this.icon = Icons.info_outline,
+  });
 
   final String label;
   final String detail;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: RichText(
-        text: TextSpan(
-          style: DefaultTextStyle.of(context).style,
-          children: [
-            TextSpan(
-              text: '$label: ',
-              style: const TextStyle(fontWeight: FontWeight.bold),
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: DenuPeColors.accent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: DenuPeColors.text.withValues(alpha: 0.58),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  detail,
+                  style: const TextStyle(
+                    color: DenuPeColors.text,
+                    fontSize: 13,
+                    height: 1.4,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
             ),
-            TextSpan(text: detail),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -614,7 +955,7 @@ class _HistoryTile extends StatelessWidget {
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
+                    color: color.withValues(alpha: 0.10),
                     shape: BoxShape.circle,
                     border: Border.all(color: color, width: 1.5),
                   ),
@@ -638,7 +979,7 @@ class _HistoryTile extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: DenuPeColors.surface,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(13),
                 border: Border.all(color: DenuPeColors.border),
               ),
               child: Column(
