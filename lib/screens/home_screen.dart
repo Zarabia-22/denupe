@@ -57,14 +57,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (online) {
       final result = await OfflineSyncService.instance.synchronizeOnEntry();
       if (!mounted) return;
-      if (result.sent > 0) {
+      if (result.sent > 0 || result.failed > 0) {
         bumpNotificationsTick();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result.sent == 1
+      }
+      if (result.sent > 0 || result.failed > 0) {
+        final message = result.failed > 0
+            ? '${result.sent} enviada(s), ${result.failed} pendiente(s). Abre el detalle para conocer el motivo y corregirlo.'
+            : result.sent == 1
                 ? 'Tu denuncia se sincronizó correctamente.'
-                : 'Se sincronizaron ${result.sent} denuncias correctamente.'),
-          ),
+                : 'Se sincronizaron ${result.sent} denuncias correctamente.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(message)),
         );
       }
     }
