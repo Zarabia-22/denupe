@@ -33,6 +33,17 @@ class OfflineStore {
         _state = {'pending': <dynamic>[], 'cache': <String, dynamic>{}};
       }
     }
+    // Si Android cerró la app durante un envío, no dejar el registro bloqueado
+    // indefinidamente en "syncing": el UUID permite reintentar sin duplicar.
+    var recovered = false;
+    for (final value in (_state['pending'] as List? ?? const [])) {
+      if (value is Map && value['sync_state'] == 'syncing') {
+        value['sync_state'] = 'pending';
+        value['last_error'] = 'El envío anterior se interrumpió. Puedes reintentarlo.';
+        recovered = true;
+      }
+    }
+    if (recovered) await _persist();
   }
 
   Future<void> _persist() async {
