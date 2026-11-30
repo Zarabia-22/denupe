@@ -10,9 +10,10 @@ import 'profile_edit_screen.dart';
 
 /// Perfil ciudadano premium: identidad, accesos y detalle contextual.
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key, this.onSignOut});
+  const ProfileScreen({super.key, this.onSignOut, this.onOpenNotifications});
 
   final Future<void> Function()? onSignOut;
+  final VoidCallback? onOpenNotifications;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -290,7 +291,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     CircleAvatar(
                       radius: 34,
                       backgroundColor: DenuPeColors.primary.withValues(alpha: 0.12),
-                      backgroundImage: _avatarUrl == null ? null : NetworkImage(_avatarUrl!),
                       child: _avatarUrl == null
                           ? Text(_initials(profile.fullName ?? email),
                               style: const TextStyle(color: DenuPeColors.primary,
@@ -481,7 +481,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ] else if (_selectedSection == 'avisos') ...[
             const _DetailMessage(
               icon: Icons.notifications_active_outlined,
-              text: 'Aquí puedes consultar los avisos sobre la recepción y el avance de tus denuncias. Para verlos, ingresa a la sección Notificaciones del menú inferior.',
+              text: 'Consulta los avisos sobre la recepción, sincronización y avance de tus denuncias.',
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: widget.onOpenNotifications,
+                icon: const Icon(Icons.notifications_outlined, size: 18),
+                label: const Text('Ver notificaciones'),
+              ),
             ),
           ] else if (_selectedSection == 'seguridad') ...[
             _infoRow(Icons.email_outlined, 'Correo', email.isEmpty ? null : email),
