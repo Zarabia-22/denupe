@@ -21,6 +21,7 @@ class _PendingComplaintEditScreenState extends State<PendingComplaintEditScreen>
   late final TextEditingController _address;
   late String? _categoryId;
   late String? _authorityId;
+  late String? _originalAuthorityId;
   List<Category> _categories = [];
   List<Authority> _authorities = [];
   bool _saving = false;
@@ -33,6 +34,7 @@ class _PendingComplaintEditScreenState extends State<PendingComplaintEditScreen>
     _address = TextEditingController(text: widget.pending['address']?.toString() ?? '');
     _categoryId = widget.pending['category_id']?.toString();
     _authorityId = widget.pending['autoridad_id']?.toString();
+    _originalAuthorityId = _authorityId;
     _loadCatalogs();
   }
 
@@ -75,12 +77,13 @@ class _PendingComplaintEditScreenState extends State<PendingComplaintEditScreen>
           'address': _address.text.trim().isEmpty ? null : _address.text.trim(),
           'category_id': _categoryId,
           'autoridad_id': _authorityId,
-          // Al cambiar manualmente la asignación se descarta la ruta antigua:
-          // no debe enviarse una ruta sin su UBIGEO asociado.
+          // Al cambiar la autoridad se descarta una ruta anterior no validada.
           'ruta_territorial_code': null,
           'district_ubigeo': null,
-          'entidad_publica_id': null,
-          'entidad_publica_nombre': null,
+          if (_authorityId != _originalAuthorityId) ...{
+            'entidad_publica_id': null,
+            'entidad_publica_nombre': null,
+          },
         },
       );
       if (!mounted) return;
