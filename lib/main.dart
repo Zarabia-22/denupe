@@ -4,6 +4,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'app.dart';
 import 'services/app_scope.dart';
+import 'services/offline_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +26,7 @@ class _DenuPeBootstrapState extends State<DenuPeBootstrap> {
 
   Future<void> _bootstrap() async {
     await dotenv.load(fileName: '.env');
+    await OfflineStore.instance.initialize();
     await api.initialize();
   }
 

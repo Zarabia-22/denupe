@@ -267,6 +267,7 @@ class AppNotification {
 
 /// Labels en español para cada estado de la denuncia.
 const Map<String, String> statusLabels = {
+  'pendiente_sincronizacion': 'Pendiente de sincronización',
   'recibida': 'Recibida',
   'en_revision': 'En revisión',
   'en_proceso': 'En proceso',

@@ -296,7 +296,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _activeStep = 3;
       _completedSteps.add(3);
     });
-    final submitted = await Navigator.of(context).push<bool>(
+    final submitted = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => ComplaintConfirmationScreen(
           categoryId: categoryId,
@@ -311,7 +311,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         ),
       ),
     );
-    if (submitted != true || !mounted) return;
+    if (submitted == null || !mounted) return;
     bumpNotificationsTick();
     _media.clear();
     _title.clear();
@@ -325,7 +325,9 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _suggestedCategoryId = null;
       _reviewResult = null;
     });
-    _showMessage('Denuncia enviada. ¡Gracias por reportar!');
+    _showMessage(submitted == 'pending'
+        ? 'Denuncia guardada en este dispositivo. Se enviará automáticamente cuando recuperes la conexión.'
+        : 'Denuncia enviada. ¡Gracias por reportar!');
     widget.onCreated?.call();
   }
 
@@ -379,6 +381,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
     }
     if (_cats.isEmpty) {
       _showMessage('No hay categorías disponibles para sugerir.');
+      return;
+    }
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La sugerencia de categoría requiere conexión a Internet. Puedes elegirla manualmente.');
       return;
     }
     setState(() {
@@ -464,6 +470,11 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
             ? 'Latitud ' + _latitude!.toStringAsFixed(5) +
                 ', longitud ' + _longitude!.toStringAsFixed(5)
             : null);
+    
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La revisión con IA requiere conexión a Internet. Puedes continuar con el registro.');
+      return;
+    }
 
     setState(() { _reviewingAi = true; _reviewResult = null; });
     showDialog<void>(

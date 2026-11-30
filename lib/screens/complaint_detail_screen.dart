@@ -61,18 +61,22 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
       _error = null;
     });
     try {
+      final complaint = await api.complaintById(widget.complaintId);
+      if (complaint == null) throw StateError('Denuncia no encontrada');
+      final online = await api.isOnline();
       final results = await Future.wait([
-        api.complaintById(widget.complaintId),
         api.complaintHistory(widget.complaintId),
-        api.complaintMedia(widget.complaintId),
+        online
+            ? api.complaintMedia(widget.complaintId).catchError((_) => <ComplaintMedia>[])
+            : Future.value(<ComplaintMedia>[]),
         authorities(),
       ]);
       if (!mounted) return;
       setState(() {
-        _complaint = results[0] as Complaint?;
-        _history = results[1] as List<StatusHistory>;
-        _media = results[2] as List<ComplaintMedia>;
-        _autoridades = results[3] as List<Authority>;
+        _complaint = complaint;
+        _history = results[0] as List<StatusHistory>;
+        _media = results[1] as List<ComplaintMedia>;
+        _autoridades = results[2] as List<Authority>;
         _loading = false;
       });
     } catch (e) {
@@ -713,7 +717,7 @@ class _StatusBanner extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.verified_outlined,
+          Icon(status == 'pendiente_sincronizacion' ? Icons.schedule : Icons.verified_outlined,
               color: foreground.withValues(alpha: 0.75), size: 19),
         ],
       ),
@@ -1113,6 +1117,8 @@ class _HistoryTile extends StatelessWidget {
 
 Color _statusColor(String status) {
   switch (status) {
+    case 'pendiente_sincronizacion':
+      return DenuPeColors.warning;
     case 'en_revision':
       return DenuPeColors.primary;
     case 'en_proceso':
@@ -1130,6 +1136,8 @@ Color _statusColor(String status) {
 
 IconData _statusIcon(String status) {
   switch (status) {
+    case 'pendiente_sincronizacion':
+      return Icons.cloud_upload_outlined;
     case 'en_revision':
       return Icons.manage_search;
     case 'en_proceso':

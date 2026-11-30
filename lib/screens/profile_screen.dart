@@ -58,6 +58,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _edit() async {
+    if (!await api.isOnline(force: true)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La actualización del perfil requiere conexión a Internet.')),
+      );
+      return;
+    }
     // No abrir el formulario con una copia antigua del perfil: el usuario
     // pudo actualizar sus datos desde otra pantalla del IndexedStack.
     Profile profile;

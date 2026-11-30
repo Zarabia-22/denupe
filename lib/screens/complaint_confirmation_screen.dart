@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:math';
 
 import '../theme/denupe_colors.dart';
 import '../widgets/location_preview.dart';
@@ -6,6 +7,7 @@ import '../widgets/location_preview.dart';
 import '../models.dart';
 import '../services/app_scope.dart';
 import '../services/denupe_api.dart';
+import '../services/offline_store.dart';
 import '../services/ai_entity_service.dart';
 import '../services/entity_display_name.dart';
 
@@ -90,6 +92,11 @@ class _ComplaintConfirmationScreenState
     }
     if (_autoridades.isEmpty) await _loadAutoridades();
     if (!mounted) return;
+    if (!await api.isOnline(force: true)) {
+      setState(() => _entityCatalogError =
+          'Sin conexión: puedes continuar con la denuncia, pero la selección territorial no estará disponible.');
+      return;
+    }
     setState(() {
       _loadingEntities = true;
       _entityCatalogError = null;
@@ -314,6 +321,11 @@ class _ComplaintConfirmationScreenState
       return;
     }
 
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La recomendación de entidad requiere conexión a Internet. Puedes continuar sin ella.');
+      return;
+    }
+
     setState(() => _suggestingEntity = true);
     // Espera el catálogo local antes de decidir si la recomendación puede
     // convertirse en uno de los tipos receptores que DenuPe almacena.
@@ -377,49 +389,81 @@ class _ComplaintConfirmationScreenState
     }
   }
 
+  String _newRequestId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _saveOffline(String requestId) async {
+    final user = api.currentUser;
+    if (user == null) throw StateError('No hay una sesión de ciudadano disponible.');
+    final now = DateTime.now().toIso8601String();
+    await OfflineStore.instance.savePendingComplaint(
+      complaint: {
+        'id': requestId, 'client_request_id': requestId, 'user_id': user.id,
+        'category_id': widget.categoryId, 'title': widget.title,
+        'description': widget.description, 'address': widget.address,
+        'latitude': widget.latitude, 'longitude': widget.longitude,
+        'autoridad_id': _selectedAuthorityId,
+        'entidad_publica_id': _selectedPublicEntity?.id,
+        'entidad_publica_nombre': _selectedPublicEntity?.nombre,
+        'ruta_territorial_code': _selectedTerritorialCategoryCode,
+        'district_ubigeo': null, 'priority': 'normal',
+        'created_at': now, 'updated_at': now,
+      },
+      attachments: widget.media,
+    );
+    if (!mounted) return;
+    bumpNotificationsTick();
+    Navigator.of(context).pop('pending');
+  }
+
   Future<void> _confirm() async {
     final autoridad = _selectedAuthority;
+    final requestId = _newRequestId();
     setState(() => _confirming = true);
     try {
+      if (!await api.isOnline()) {
+        await _saveOffline(requestId);
+        return;
+      }
       final complaint = await api.createComplaint(
-        categoryId: widget.categoryId,
-        title: widget.title,
-        description: widget.description,
-        address: widget.address,
-        latitude: widget.latitude,
-        longitude: widget.longitude,
-        // Se conserva el receptor interno y el identificador exacto de la institución.
-        // Si no hay selección, el trigger aplica la bandeja de revisión de competencia.
+        clientRequestId: requestId,
+        categoryId: widget.categoryId, title: widget.title,
+        description: widget.description, address: widget.address,
+        latitude: widget.latitude, longitude: widget.longitude,
         autoridadId: autoridad?.id,
         entidadPublicaId: _selectedPublicEntity?.id,
         entidadPublicaNombre: _selectedPublicEntity?.nombre,
         rutaTerritorialCode: _selectedTerritorialCategoryCode,
       );
-      bumpNotificationsTick();
       for (final item in widget.media) {
-        try {
-          await api.uploadComplaintMedia(
-            complaintId: complaint.id,
-            bytes: item.bytes,
-            filename: item.name,
-            contentType: item.contentType,
-            mediaType: item.mediaType,
-          );
-        } catch (_) {
-          if (!mounted) return;
-          _showMessage('"${item.name}" no se pudo adjuntar');
-        }
+        await api.uploadComplaintMedia(
+          complaintId: complaint.id, bytes: item.bytes, filename: item.name,
+          contentType: item.contentType, mediaType: item.mediaType,
+        );
       }
+      bumpNotificationsTick();
       if (!mounted) return;
-      Navigator.of(context).pop(true);
+      Navigator.of(context).pop('sent');
     } on DenupeApiException catch (e) {
+      if (e.statusCode == null || e.statusCode! >= 500) {
+        try { await _saveOffline(requestId); return; } catch (_) {}
+      }
       if (!mounted) return;
       setState(() => _confirming = false);
       _showMessage(e.message);
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _confirming = false);
-      _showMessage('Error de conexión');
+      try { await _saveOffline(requestId); }
+      catch (_) {
+        if (!mounted) return;
+        setState(() => _confirming = false);
+        _showMessage('No se pudo guardar la denuncia en este dispositivo.');
+      }
     }
   }
 
