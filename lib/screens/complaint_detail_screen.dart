@@ -518,7 +518,7 @@ class _ComplaintDetailScreenState extends State<ComplaintDetailScreen> {
                         ? 'La denuncia ya no está pendiente de sincronización.'
                         : 'No se encontró una denuncia pendiente para reenviar.';
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-    if (result?.sent case final sent? when sent > 0) bumpNotificationsTick();
+    if (result != null && result.sent > 0) bumpNotificationsTick();
   }
 
   Future<void> _editPendingComplaint() async {
