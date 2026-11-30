@@ -23,8 +23,6 @@ class NuevaDenunciaScreen extends StatefulWidget {
   final VoidCallback? onCreated;
   final Map<String, dynamic>? pendingComplaint;
 
-  bool get _isEditing => pendingComplaint != null;
-
   @override
   State<NuevaDenunciaScreen> createState() => _NuevaDenunciaScreenState();
 }
