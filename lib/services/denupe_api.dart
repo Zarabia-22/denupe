@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../config.dart';
 import '../models.dart';
+import 'offline_store.dart';
 
 class DenupeApiException implements Exception {
   DenupeApiException(this.message,{this.statusCode,this.code});
@@ -19,9 +20,11 @@ class DenupeApi {
   DenupeApi({http.Client? client,FlutterSecureStorage? secureStorage})
     : _client=client??http.Client(),_storage=secureStorage??const FlutterSecureStorage();
   final http.Client _client; final FlutterSecureStorage _storage;
-  static const _accessKey='denupe_access_token',_refreshKey='denupe_refresh_token';
+  static const _accessKey='denupe_access_token',_refreshKey='denupe_refresh_token',_userIdKey='denupe_user_id',_userEmailKey='denupe_user_email';
   String? _access,_refresh; DenupeUser? _user;
   bool _persistSession=true;
+  DateTime? _lastOnlineCheck;
+  bool? _lastOnline;
   final ValueNotifier<int> authStateTick=ValueNotifier<int>(0);
   String get _base=>Config.apiBaseUrl.replaceFirst(RegExp(r'/+$'),'');
   DenupeUser? get currentUser=>_user;
@@ -29,8 +32,30 @@ class DenupeApi {
 
   Future<void> initialize() async {
     _access=await _storage.read(key:_accessKey); _refresh=await _storage.read(key:_refreshKey);
-    if(_access==null)return;
-    try{_setUser(await _request('GET','/auth/me'));}on DenupeApiException catch(e){if(e.statusCode==401)await _clear();}catch(_){}
+    final cachedId=await _storage.read(key:_userIdKey);
+    final cachedEmail=await _storage.read(key:_userEmailKey);
+    final tokenUserId=_access==null?null:_subjectFromToken(_access!);
+    final localUserId=cachedId??tokenUserId;
+    if(localUserId!=null)_user=DenupeUser(id:localUserId,email:cachedEmail??'');
+    await OfflineStore.instance.initialize();
+    if (_access == null) {
+      return;
+    }
+    try{
+      _setUser(await _request('GET','/auth/me'));
+      if(_user!=null){
+        await _storage.write(key:_userIdKey,value:_user!.id);
+        await _storage.write(key:_userEmailKey,value:_user!.email);
+      }
+    }on DenupeApiException catch(e){if(e.statusCode==401)await _clear();}catch(_){}
+  }
+  String? _subjectFromToken(String token){
+    try{
+      final parts=token.split('.');
+      if(parts.length!=3)return null;
+      final payload=jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload is Map?payload['sub']?.toString():null;
+    }catch(_){return null;}
   }
   void _setUser(Map<String,dynamic> d){final u=d['user']??d;if(u is Map&&u['id']!=null&&u['email']!=null)_user=DenupeUser(id:u['id'].toString(),email:u['email'].toString());}
   Future<void> _save(Map<String,dynamic>d,{bool? persist})async{
@@ -39,9 +64,11 @@ class DenupeApi {
     _access=a;_refresh=r;_persistSession=persist??_persistSession;
     if(_persistSession){await _storage.write(key:_accessKey,value:a);if(r!=null)await _storage.write(key:_refreshKey,value:r);}
     else{await _storage.delete(key:_accessKey);await _storage.delete(key:_refreshKey);}
-    _setUser(d);authStateTick.value++;
+    _setUser(d);
+    if(_user!=null){await _storage.write(key:_userIdKey,value:_user!.id);await _storage.write(key:_userEmailKey,value:_user!.email);}
+    authStateTick.value++;
   }
-  Future<void> _clear()async{_access=null;_refresh=null;_user=null;_persistSession=true;await _storage.delete(key:_accessKey);await _storage.delete(key:_refreshKey);authStateTick.value++;}
+  Future<void> _clear()async{_access=null;_refresh=null;_user=null;_persistSession=true;await _storage.delete(key:_accessKey);await _storage.delete(key:_refreshKey);await _storage.delete(key:_userIdKey);await _storage.delete(key:_userEmailKey);authStateTick.value++;}
   Map<String,String> _headers(bool auth){final h={'Accept':'application/json'};if(auth&&_access!=null)h['Authorization']='Bearer $_access';return h;}
   Future<http.Response> _send(String method,String path,{Map<String,dynamic>? body,Map<String,String>? query,bool auth=true}) {
     final uri=Uri.parse('$_base/api/v1$path').replace(queryParameters:query==null||query.isEmpty?null:query);
@@ -76,21 +103,95 @@ class DenupeApi {
   Future<void> resetPassword({required String token,required String newPassword}) async { await _request('POST','/auth/password-reset/confirm',auth:false,body:{'token':token,'new_password':newPassword}); }
   Future<void> signOut()async{try{if(_access!=null)await _request('POST','/auth/logout');}finally{await _clear();}}
 
-  Future<Profile> myProfile()async{final d=await _request('GET','/auth/me');_setUser(d);final p=Map<String,dynamic>.from(d['profile'] as Map? ?? {});p['id']=d['id'];p['created_at']=d['created_at'];return Profile.fromJson(p);}
-  Future<void> updateProfile({required String fullName,String? dni,String? phone,String? district})async{await _request('PATCH','/auth/me',body:{'full_name':fullName,'dni':(dni==null||dni.trim().isEmpty)?null:dni.trim(),'phone':phone,'district':district});}
-  Future<List<Category>> categories()async{final d=await _request('GET','/catalogos/categorias');return (d['data'] as List? ?? []).map((x)=>Category.fromJson(Map<String,dynamic>.from(x))).toList();}
-  Future<List<Authority>> authorities()async{final d=await _request('GET','/catalogos/autoridades');return (d['data'] as List? ?? []).map((x)=>Authority.fromJson(Map<String,dynamic>.from(x))).toList();}
+  Future<Profile> myProfile()async{
+    final userId=_user?.id;
+    if(userId!=null&&!await isOnline()){
+      final cached=OfflineStore.instance.cachedProfile(userId);
+      if(cached!=null)return cached;
+      throw DenupeApiException('No hay información de perfil almacenada para consultar sin conexión.');
+    }
+    try{
+      final d=await _request('GET','/auth/me');_setUser(d);
+      final p=Map<String,dynamic>.from(d['profile'] as Map? ?? {});p['id']=d['id'];p['created_at']=d['created_at'];
+      final profile=Profile.fromJson(p);
+      await OfflineStore.instance.cacheProfile(profile.id,profile);
+      return profile;
+    }catch(_){
+      if(userId!=null){final cached=OfflineStore.instance.cachedProfile(userId);if(cached!=null)return cached;}
+      rethrow;
+    }
+  }
+  Future<void> updateProfile({required String fullName,String? dni,String? phone,String? district})async{
+    final d=await _request('PATCH','/auth/me',body:{
+      'full_name':fullName,
+      'dni':(dni==null||dni.trim().isEmpty)?null:dni.trim(),
+      'phone':phone,
+      'district':district,
+    });
+    _setUser(d);
+    final p=Map<String,dynamic>.from(d['profile'] as Map? ?? {});
+    p['id']=d['id'];
+    p['created_at']=d['created_at'];
+    final profile=Profile.fromJson(p);
+    await OfflineStore.instance.cacheProfile(profile.id,profile);
+  }
+  Future<List<Category>> categories()async{
+    final cached=OfflineStore.instance.cachedCategories();
+    if(!await isOnline())return cached;
+    try{final d=await _request('GET','/catalogos/categorias');final rows=(d['data'] as List? ?? []).map((x)=>Category.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheCategories(rows);return rows;}
+    catch(_){final cached=OfflineStore.instance.cachedCategories();if(cached.isNotEmpty)return cached;rethrow;}
+  }
+  Future<List<Authority>> authorities()async{
+    final cached=OfflineStore.instance.cachedAuthorities();
+    if(!await isOnline())return cached;
+    try{final d=await _request('GET','/catalogos/autoridades');final rows=(d['data'] as List? ?? []).map((x)=>Authority.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheAuthorities(rows);return rows;}
+    catch(_){final cached=OfflineStore.instance.cachedAuthorities();if(cached.isNotEmpty)return cached;rethrow;}
+  }
   Future<List<Map<String,dynamic>>> districts({String? search,int limit=50})async{final d=await _request('GET','/catalogos/distritos',query:{'limit':'$limit',if(search!=null&&search.isNotEmpty)'search':search});return List<Map<String,dynamic>>.from(d['data'] as List? ?? []);}
   Future<List<Map<String,dynamic>>> entities()async{final d=await _request('GET','/catalogos/entidades');return List<Map<String,dynamic>>.from(d['data'] as List? ?? []);}
 
-  Future<List<Complaint>> myComplaints()async{final d=await _request('GET','/denuncias');return (d['data'] as List? ?? []).map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x))).toList();}
-  Future<List<Complaint>> authorityComplaints()=>myComplaints();
-  Future<Complaint> createComplaint({required String categoryId,required String title,required String description,String? address,double? latitude,double? longitude,String? autoridadId,String? entidadPublicaId,String? entidadPublicaNombre,String? rutaTerritorialCode,String? districtUbigeo,String? denuncianteNombre,String? denuncianteDni,String? denuncianteEmail,String? denuncianteTelefono})async{
-    final d=await _request('POST','/denuncias',body:{'category_id':categoryId,'title':title,'description':description,'address':address,'latitude':latitude,'longitude':longitude,'autoridad_id':autoridadId,'entidad_publica_id':entidadPublicaId,'entidad_publica_nombre':entidadPublicaNombre,'ruta_territorial_code':rutaTerritorialCode,'district_ubigeo':districtUbigeo,'denunciante_nombre':denuncianteNombre,'denunciante_dni':denuncianteDni,'denunciante_email':denuncianteEmail,'denunciante_telefono':denuncianteTelefono});return Complaint.fromJson(d);
+  Future<List<Complaint>> myComplaints()async{
+    final userId=_user?.id;
+    if(userId!=null&&!await isOnline()){
+      final pending=OfflineStore.instance.pendingFor(userId).map((row)=>Complaint.fromJson(row)).toList();
+      return [...pending,...OfflineStore.instance.cachedComplaints(userId)];
+    }
+    List<Complaint> remote=[];
+    try{
+      final d=await _request('GET','/denuncias');
+      remote=(d['data'] as List? ?? []).map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x))).toList();
+      if(userId!=null)await OfflineStore.instance.cacheComplaints(userId,remote);
+    }catch(_){
+      if(userId==null)rethrow;
+      remote=OfflineStore.instance.cachedComplaints(userId);
+    }
+    if(userId==null)return remote;
+    final pending=OfflineStore.instance.pendingFor(userId).map((row)=>Complaint.fromJson(row)).toList();
+    return [...pending,...remote];
   }
-  Future<Complaint?> complaintById(String id)async{try{return Complaint.fromJson(await _request('GET','/denuncias/$id'));}on DenupeApiException catch(e){if(e.statusCode==404)return null;rethrow;}}
+  Future<List<Complaint>> authorityComplaints()=>myComplaints();
+  Future<Complaint> createComplaint({String? clientRequestId,required String categoryId,required String title,required String description,String? address,double? latitude,double? longitude,String? autoridadId,String? entidadPublicaId,String? entidadPublicaNombre,String? rutaTerritorialCode,String? districtUbigeo,String? denuncianteNombre,String? denuncianteDni,String? denuncianteEmail,String? denuncianteTelefono})async{
+    final d=await _request('POST','/denuncias',body:{'client_request_id':clientRequestId,'category_id':categoryId,'title':title,'description':description,'address':address,'latitude':latitude,'longitude':longitude,'autoridad_id':autoridadId,'entidad_publica_id':entidadPublicaId,'entidad_publica_nombre':entidadPublicaNombre,'ruta_territorial_code':rutaTerritorialCode,'district_ubigeo':districtUbigeo,'denunciante_nombre':denuncianteNombre,'denunciante_dni':denuncianteDni,'denunciante_email':denuncianteEmail,'denunciante_telefono':denuncianteTelefono});return Complaint.fromJson(d);
+  }
+  Future<Complaint?> complaintById(String id)async{
+    final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
+    if(cached?.status=='pendiente_sincronizacion')return cached;
+    if(_user!=null&&!await isOnline())return cached;
+    try{return Complaint.fromJson(await _request('GET','/denuncias/$id'));}
+    on DenupeApiException catch(e){
+      final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
+      if(cached!=null)return cached;
+      if(e.statusCode==404)return null;
+      rethrow;
+    }
+    catch(_){final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);if(cached!=null)return cached;rethrow;}
+  }
   Future<void> updateComplaintStatus({required String complaintId,required String newStatus,String? note}) async { await _request('PATCH','/denuncias/$complaintId/estado',body:{'status':newStatus,'note':note}); }
-  Future<List<StatusHistory>> complaintHistory(String id)async{final d=await _request('GET','/denuncias/$id/historial');return (d['data'] as List? ?? []).map((x)=>StatusHistory.fromJson(Map<String,dynamic>.from(x))).toList();}
+  Future<List<StatusHistory>> complaintHistory(String id)async{
+    if(_user!=null&&!await isOnline())return OfflineStore.instance.cachedHistory(id);
+    try{final d=await _request('GET','/denuncias/$id/historial');final rows=(d['data'] as List? ?? []).map((x)=>StatusHistory.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheHistory(id,rows);return rows;}
+    catch(_){return OfflineStore.instance.cachedHistory(id);}
+  }
 
   Future<ComplaintMedia> uploadComplaintMedia({required String complaintId,required Uint8List bytes,required String filename,required String contentType,required String mediaType})async{
     final up=await _request('POST','/denuncias/$complaintId/adjuntos/upload-url',body:{'filename':filename,'mime_type':contentType,'size_bytes':bytes.length});
@@ -165,9 +266,43 @@ class DenupeApi {
   Future<Map<String,dynamic>> aiSuggestEntity(Map<String,dynamic> payload) async =>
       _request('POST','/ia/sugerir-entidad',body:payload);
 
-  Future<List<AppNotification>> notifications()async{final d=await _request('GET','/notificaciones');return (d['data'] as List? ?? []).map((x)=>AppNotification.fromJson(Map<String,dynamic>.from(x))).toList();}
+  Future<List<AppNotification>> notifications()async{
+    final userId=_user?.id;
+    if(userId!=null&&!await isOnline())return OfflineStore.instance.cachedNotifications(userId);
+    try{
+      final d=await _request('GET','/notificaciones');
+      final rows=(d['data'] as List? ?? []).map((x)=>AppNotification.fromJson(Map<String,dynamic>.from(x))).toList();
+      if(userId!=null)await OfflineStore.instance.cacheNotifications(userId,rows);
+      return rows;
+    }catch(_){
+      if(userId!=null)return OfflineStore.instance.cachedNotifications(userId);
+      rethrow;
+    }
+  }
   Future<void> markNotificationRead(String id) async { await _request('PATCH','/notificaciones/$id/leida'); }
   Future<void> markAllNotificationsRead()async{for(final n in (await notifications()).where((x)=>!x.isRead)){await markNotificationRead(n.id);}}
   Future<int> unreadNotificationsCount()async=>(await notifications()).where((x)=>!x.isRead).length;
+  Future<bool> isOnline({bool force = false}) async {
+    final checkedAt = _lastOnlineCheck;
+    if (!force &&
+        _lastOnline != null &&
+        checkedAt != null &&
+        DateTime.now().difference(checkedAt) < const Duration(seconds: 3)) {
+      return _lastOnline!;
+    }
+    var reachable = false;
+    try {
+      final response = await _client
+          .get(Uri.parse('$_base/health/database'))
+          .timeout(const Duration(seconds: 5));
+      reachable = response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      reachable = false;
+    }
+    _lastOnline = reachable;
+    _lastOnlineCheck = DateTime.now();
+    return reachable;
+  }
+
   void dispose()=>_client.close();
 }
