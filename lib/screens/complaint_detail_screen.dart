@@ -714,7 +714,7 @@ class _StatusBanner extends StatelessWidget {
               ],
             ),
           ),
-          Icon(Icons.verified_outlined,
+          Icon(status == 'pendiente_sincronizacion' ? Icons.schedule : Icons.verified_outlined,
               color: foreground.withValues(alpha: 0.75), size: 19),
         ],
       ),
@@ -1114,6 +1114,8 @@ class _HistoryTile extends StatelessWidget {
 
 Color _statusColor(String status) {
   switch (status) {
+    case 'pendiente_sincronizacion':
+      return DenuPeColors.warning;
     case 'en_revision':
       return DenuPeColors.primary;
     case 'en_proceso':
@@ -1131,6 +1133,8 @@ Color _statusColor(String status) {
 
 IconData _statusIcon(String status) {
   switch (status) {
+    case 'pendiente_sincronizacion':
+      return Icons.cloud_upload_outlined;
     case 'en_revision':
       return Icons.manage_search;
     case 'en_proceso':
