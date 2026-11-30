@@ -1,4 +1,3 @@
-import '../models.dart';
 import 'app_scope.dart';
 import 'offline_store.dart';
 
