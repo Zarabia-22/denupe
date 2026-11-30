@@ -93,6 +93,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
   AiReviewResult? _reviewResult;
   String? _error;
   bool _loading = false;
+  bool _loadingPendingMedia = false;
   double? _latitude;
   double? _longitude;
   List<Category> _cats = [];
@@ -111,6 +112,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _categoryId = pending['category_id']?.toString();
       _latitude = (pending['latitude'] as num?)?.toDouble();
       _longitude = (pending['longitude'] as num?)?.toDouble();
+      _loadingPendingMedia = true;
       _loadPendingMedia(pending['id'].toString());
     }
     _loadCategories();
@@ -167,9 +169,13 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
         _media
           ..clear()
           ..addAll(attachments);
+        _loadingPendingMedia = false;
       });
     } catch (error) {
-      if (mounted) _showMessage('No se pudieron recuperar todas las evidencias: $error');
+      if (mounted) {
+        setState(() => _loadingPendingMedia = false);
+        _showMessage('No se pudieron recuperar todas las evidencias: $error');
+      }
     }
   }
 
@@ -833,7 +839,7 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
+    if (_loading || _loadingPendingMedia) {
       return const Center(child: CircularProgressIndicator());
     }
     if (_error != null) {
