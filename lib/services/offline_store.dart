@@ -210,6 +210,30 @@ class OfflineStore {
     await _persist();
   }
 
+  Map<String, dynamic>? pendingById(String id) {
+    final rows = (_state['pending'] as List? ?? const []);
+    for (final value in rows) {
+      final row = Map<String, dynamic>.from(value as Map);
+      if (row['id'] == id) return row;
+    }
+    return null;
+  }
+
+  Future<void> updatePendingComplaint(String id, Map<String, dynamic> changes) async {
+    await _updatePending(id, (row) {
+      for (final key in const [
+        'category_id', 'title', 'description', 'address', 'latitude',
+        'longitude', 'autoridad_id', 'entidad_publica_id',
+        'entidad_publica_nombre', 'ruta_territorial_code', 'district_ubigeo',
+      ]) {
+        if (changes.containsKey(key)) row[key] = changes[key];
+      }
+      row['sync_state'] = 'pending';
+      row.remove('last_error');
+      row['updated_at'] = DateTime.now().toIso8601String();
+    });
+  }
+
   List<Map<String, dynamic>> pendingFor(String userId) {
     final rows = (_state['pending'] as List? ?? const [])
         .map((x) => Map<String, dynamic>.from(x as Map))
@@ -240,7 +264,10 @@ class OfflineStore {
     return result;
   }
 
-  Future<void> markSyncing(String id) async => _updatePending(id, (row) => row['sync_state'] = 'syncing');
+  Future<void> markSyncing(String id) async => _updatePending(id, (row) {
+    row['sync_state'] = 'syncing';
+    row.remove('last_error');
+  });
   Future<void> markFailed(String id, String message) async => _updatePending(id, (row) {
     row['sync_state'] = 'pending';
     row['last_error'] = message;
