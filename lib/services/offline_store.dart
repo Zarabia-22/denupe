@@ -154,6 +154,27 @@ class OfflineStore {
     return value is Map ? Profile.fromJson(Map<String, dynamic>.from(value)) : null;
   }
 
+  Future<void> cacheNotifications(String userId, List<AppNotification> notifications) async {
+    await initialize();
+    final cache = _cache;
+    cache['notifications:$userId'] = notifications.map((item) => {
+      'id': item.id,
+      'user_id': item.userId,
+      'complaint_id': item.complaintId,
+      'title': item.title,
+      'body': item.body,
+      'is_read': item.isRead,
+      'created_at': item.createdAt.toIso8601String(),
+    }).toList();
+    _state['cache'] = cache;
+    await _persist();
+  }
+
+  List<AppNotification> cachedNotifications(String userId) {
+    final rows = _cache['notifications:$userId'] as List? ?? const [];
+    return rows.map((row) => AppNotification.fromJson(Map<String, dynamic>.from(row as Map))).toList();
+  }
+
   Future<void> savePendingComplaint({
     required Map<String, dynamic> complaint,
     required List<ComplaintAttachment> attachments,
