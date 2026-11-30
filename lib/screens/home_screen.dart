@@ -179,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: _isStaff
                   ? [
                       const PanelMunicipalScreen(),
-                      NotificacionesScreen(tick: _notificationsTick),
+                      NotificacionesScreen(tick: _notificationsTick, isStaff: true),
                       ProfileScreen(
                         onSignOut: _signOut,
                         onOpenNotifications: () => setState(() => _index = 1),
@@ -188,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   : [
                       NuevaDenunciaScreen(onCreated: () => setState(() => _index = 1)),
                       const MisDenunciasScreen(),
-                      NotificacionesScreen(tick: _notificationsTick),
+                      NotificacionesScreen(tick: _notificationsTick, isStaff: false),
                       ProfileScreen(
                         onSignOut: _signOut,
                         onOpenNotifications: () => setState(() => _index = 2),
