@@ -160,7 +160,12 @@ class DenupeApi {
   }
   Future<Complaint?> complaintById(String id)async{
     try{return Complaint.fromJson(await _request('GET','/denuncias/$id'));}
-    on DenupeApiException catch(e){if(e.statusCode==404)return null;final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);if(cached!=null)return cached;rethrow;}
+    on DenupeApiException catch(e){
+      final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
+      if(cached!=null)return cached;
+      if(e.statusCode==404)return null;
+      rethrow;
+    }
     catch(_){final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);if(cached!=null)return cached;rethrow;}
   }
   Future<void> updateComplaintStatus({required String complaintId,required String newStatus,String? note}) async { await _request('PATCH','/denuncias/$complaintId/estado',body:{'status':newStatus,'note':note}); }
