@@ -249,7 +249,10 @@ class OfflineStore {
   Future<void> markAttachmentUploaded(String id, String filename) async => _updatePending(id, (row) {
     final media = List<Map<String, dynamic>>.from(row['media'] as List? ?? const []);
     for (final item in media) {
-      if (item['name'] == filename) item['uploaded'] = true;
+      if (item['name'] == filename && item['uploaded'] != true) {
+        item['uploaded'] = true;
+        break;
+      }
     }
     row['media'] = media;
   });
