@@ -383,6 +383,10 @@ class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
       _showMessage('No hay categorías disponibles para sugerir.');
       return;
     }
+    if (!await api.isOnline(force: true)) {
+      _showMessage('La sugerencia de categoría requiere conexión a Internet. Puedes elegirla manualmente.');
+      return;
+    }
     setState(() {
       _suggestingAi = true;
       _suggestedCategoryId = null;
