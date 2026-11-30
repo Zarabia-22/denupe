@@ -86,6 +86,14 @@ class OfflineSyncService {
           }
           await api.complaintHistory(complaint.id);
           await store.markSynced(id, complaint);
+          await store.addLocalNotification(
+            id: 'offline-sent-$id',
+            userId: userId,
+            complaintId: complaint.id,
+            title: 'Denuncia enviada correctamente',
+            body: '“${row['title'] ?? 'Tu denuncia'}” salió de la cola sin conexión y fue registrada. Desde ahora recibirás aquí las actualizaciones de su estado.',
+          );
+          bumpNotificationsTick();
           sent++;
         } catch (error) {
           await store.markFailed(id, _friendlyError(error));
