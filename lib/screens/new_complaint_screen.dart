@@ -30,6 +30,7 @@ class NuevaDenunciaScreen extends StatefulWidget {
 }
 
 class _NuevaDenunciaScreenState extends State<NuevaDenunciaScreen> {
+  bool get _isEditing => widget.pendingComplaint != null;
   static const int _maxMedia = 5;
   static const int _maxMediaBytes = 50 * 1024 * 1024;
 
