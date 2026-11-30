@@ -51,7 +51,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _error = null;
     });
     try {
-      final results = await Future.wait([api.myProfile(), authorities()]);
+      final profile = await api.myProfile();
+      List<Authority> authorityRows = [];
+      try {
+        authorityRows = await authorities();
+      } catch (_) {
+        // El perfil personal debe mostrarse aunque falle el catálogo de entidades.
+      }
       String? avatar;
       try {
         avatar = await api.profileAvatarUrl();
@@ -60,8 +66,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _profile = results[0] as Profile;
-        _autoridades = results[1] as List<Authority>;
+        _profile = profile;
+        _autoridades = authorityRows;
         _avatarUrl = avatar;
         _loading = false;
       });
