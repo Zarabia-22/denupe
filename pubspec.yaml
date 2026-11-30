@@ -2,7 +2,7 @@ name: denupe
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
-publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+publish_to: 'none' # Remove this line if you wish to publish the package to pub.dev
 
 # The following defines the version and build number for the application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -10,8 +10,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # Both the version number and the builder number may be overridden in flutter
 # build by specifying --build-name and --build-number, respectively.
 # In Android, build-name is used as versionName while build-number used as versionCode.
-# Read the following page for more information:
-# https://developer.android.com/studio/publish/versioning
+# Read more about Android versioning at https://developer.android.com/studio/publish/versioning
 version: 1.8.6+27
 
 environment:
@@ -24,7 +23,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   geolocator: ^14.0.2
   cached_network_image: ^3.4.1
-  flutter_dotenv: ^6.0.0
+  flutter_dotenv: ^6.0.1
   flutter_secure_storage: ^9.2.2
   image_picker: ^1.2.4
   url_launcher: ^6.3.3
