@@ -108,6 +108,7 @@ class DenupeApi {
     if(userId!=null&&!await isOnline()){
       final cached=OfflineStore.instance.cachedProfile(userId);
       if(cached!=null)return cached;
+      throw DenupeApiException('No hay información de perfil almacenada para consultar sin conexión.');
     }
     try{
       final d=await _request('GET','/auth/me');_setUser(d);
@@ -136,13 +137,13 @@ class DenupeApi {
   }
   Future<List<Category>> categories()async{
     final cached=OfflineStore.instance.cachedCategories();
-    if(cached.isNotEmpty&&!await isOnline())return cached;
+    if(!await isOnline())return cached;
     try{final d=await _request('GET','/catalogos/categorias');final rows=(d['data'] as List? ?? []).map((x)=>Category.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheCategories(rows);return rows;}
     catch(_){final cached=OfflineStore.instance.cachedCategories();if(cached.isNotEmpty)return cached;rethrow;}
   }
   Future<List<Authority>> authorities()async{
     final cached=OfflineStore.instance.cachedAuthorities();
-    if(cached.isNotEmpty&&!await isOnline())return cached;
+    if(!await isOnline())return cached;
     try{final d=await _request('GET','/catalogos/autoridades');final rows=(d['data'] as List? ?? []).map((x)=>Authority.fromJson(Map<String,dynamic>.from(x))).toList();await OfflineStore.instance.cacheAuthorities(rows);return rows;}
     catch(_){final cached=OfflineStore.instance.cachedAuthorities();if(cached.isNotEmpty)return cached;rethrow;}
   }
@@ -175,7 +176,7 @@ class DenupeApi {
   Future<Complaint?> complaintById(String id)async{
     final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
     if(cached?.status=='pendiente_sincronizacion')return cached;
-    if(_user!=null&&!await isOnline()&&cached!=null)return cached;
+    if(_user!=null&&!await isOnline())return cached;
     try{return Complaint.fromJson(await _request('GET','/denuncias/$id'));}
     on DenupeApiException catch(e){
       final cached=_user==null?null:OfflineStore.instance.cachedComplaint(_user!.id,id);
