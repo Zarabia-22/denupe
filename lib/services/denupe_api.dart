@@ -181,8 +181,20 @@ class DenupeApi {
     }
     List<Complaint> remote=[];
     try{
-      final d=await _request('GET','/denuncias');
-      remote=(d['data'] as List? ?? []).map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x))).toList();
+      const pageSize=100;
+      var offset=0;
+      while(true){
+        final d=await _request('GET','/denuncias',query:{
+          'offset':'$offset',
+          'limit':'$pageSize',
+        });
+        final page=(d['data'] as List? ?? [])
+            .map((x)=>Complaint.fromJson(Map<String,dynamic>.from(x)))
+            .toList();
+        remote.addAll(page);
+        if(page.length<pageSize)break;
+        offset+=page.length;
+      }
       if(userId!=null)await OfflineStore.instance.cacheComplaints(userId,remote);
     }catch(_){
       if(userId==null)rethrow;
